@@ -50,9 +50,18 @@ jobs:
           toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
           components: rust-src, llvm-tools-preview, clippy
 
-      - name: Run evidence-based audits and Cargo tests
+      - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
         run: |
-          python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 \
+            qemu-system-arm \
+            qemu-system-misc \
+            opensbi
+
+      - name: Run evidence-based audits, Cargo tests and live QEMU boot
+        run: |
+          python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
           python3 ABANTO-DEV-SDK/tools/verify-sdk.py --run-cargo
 
       - name: Build release host CLI (abanto-dev)

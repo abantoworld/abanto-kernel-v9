@@ -74,8 +74,17 @@ jobs:
             ABANTO-UNIVERSAL -> target
             ABANTO-DEV-SDK -> target
 
-      - name: Evidence-based audit + Cargo tests (ABANTO-UNIVERSAL)
-        run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo
+      - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 \
+            qemu-system-arm \
+            qemu-system-misc \
+            opensbi
+
+      - name: Evidence-based audit + Cargo tests + Live QEMU boot (ABANTO-UNIVERSAL)
+        run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
 
       - name: Evidence-based audit + Cargo tests (ABANTO-DEV-SDK)
         run: python3 ABANTO-DEV-SDK/tools/verify-sdk.py --run-cargo
