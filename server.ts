@@ -93,7 +93,7 @@ function resolveSafePath(repoDir: string, relPath: string): string | null {
 function sendTarArchive(res: express.Response, filename: string, folders: string[]) {
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  const args = ['-czf', '-', '--exclude=__pycache__', '-C', __dirname, ...folders];
+  const args = ['-czf', '-', '--exclude=__pycache__', '--exclude=target', '-C', __dirname, ...folders];
   const child = execFile('/usr/bin/tar', args, { maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
     if (err) {
       if (!res.headersSent) {
@@ -158,8 +158,10 @@ async function start() {
     const repoId = parseRepoId(req.query.repo);
     const repo = REPOS[repoId];
     const scriptPath = path.join(repo.dir, repo.audit);
+    const cargoBin = path.join(process.env.HOME || '/home/appuser', '.cargo', 'bin');
+    const env = { ...process.env, PATH: `${cargoBin}:${process.env.PATH || ''}` };
     try {
-      const { stdout } = await execFileAsync('python3', [scriptPath, '--json'], { timeout: 10_000 });
+      const { stdout } = await execFileAsync('python3', [scriptPath, '--json'], { timeout: 10_000, env });
       res.json({ repoId, ...JSON.parse(stdout) });
     } catch (err: unknown) {
       const execErr = err as { stdout?: string; message?: string };

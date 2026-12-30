@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+# ABANTO UNIVERSAL KERNEL V9.0 + ABANTO-DEV-SDK v1.0 — GitHub Actions CI
+# Covers: Static Audits, Host Unit Tests, Clippy, 3-Arch Bare-Metal Build Checks,
+# and Honest QEMU Boot Test Gate (activates automatically once Phase 2 binary exists).
+
+name: ABANTO CI
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abanto-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  static-audits:
+    name: Static Independence & #![no_std] Audits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Audit ABANTO-UNIVERSAL (Phase 1)
+        run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py
+
+      - name: Audit ABANTO-DEV-SDK (v1.0)
+        run: python3 ABANTO-DEV-SDK/tools/verify-sdk.py
+
+  build-and-test:
+    name: Build, Unit Tests & Compat Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust nightly toolchain
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview, clippy, rustfmt
+
+      - name: Cache Cargo registry & build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ABANTO-UNIVERSAL -> target
+            ABANTO-DEV-SDK -> target
+
+      - name: Test ABANTO-UNIVERSAL workspace (host triple)
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --manifest-path ABANTO-UNIVERSAL/Cargo.toml --workspace --target "${HOST_TRIPLE}"
+
+      - name: Test ABANTO-DEV-SDK workspace (host triple)
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --manifest-path ABANTO-DEV-SDK/Cargo.toml --workspace --target "${HOST_TRIPLE}"
+
+      - name: Smoke-test abanto-dev host CLI
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo run --manifest-path ABANTO-DEV-SDK/Cargo.toml -p abanto-dev --target "${HOST_TRIPLE}" -- abi-info
+          cargo run --manifest-path ABANTO-DEV-SDK/Cargo.toml -p abanto-dev --target "${HOST_TRIPLE}" -- check-manifest ABANTO-DEV-SDK/examples/hello-world/Cargo.toml
+          cargo run --manifest-path ABANTO-DEV-SDK/Cargo.toml -p abanto-dev --target "${HOST_TRIPLE}" -- check-manifest ABANTO-DEV-SDK/examples/hello-gui/Cargo.toml
+          cargo run --manifest-path ABANTO-DEV-SDK/Cargo.toml -p abanto-dev --target "${HOST_TRIPLE}" -- check-manifest ABANTO-DEV-SDK/examples/sample-driver/Cargo.toml
+
+  clippy:
+    name: Clippy Lint Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust nightly + clippy
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: clippy, rust-src
+
+      - name: Cache Cargo registry & build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ABANTO-UNIVERSAL -> target
+            ABANTO-DEV-SDK -> target
+
+      - name: Run Clippy on ABANTO-UNIVERSAL
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo clippy --manifest-path ABANTO-UNIVERSAL/Cargo.toml --workspace --all-targets --target "${HOST_TRIPLE}" -- -D warnings
+
+      - name: Run Clippy on ABANTO-DEV-SDK
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo clippy --manifest-path ABANTO-DEV-SDK/Cargo.toml --workspace --all-targets --target "${HOST_TRIPLE}" -- -D warnings
+
+  bare-metal-matrix:
+    name: Bare-Metal Check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-auk-none.json
+          - aarch64-auk-none.json
+          - riscv64-auk-none.json
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust nightly + rust-src
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview
+
+      - name: Cache Cargo registry & build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: bare-metal-${{ matrix.target }}
+          workspaces: |
+            ABANTO-UNIVERSAL -> target
+            ABANTO-DEV-SDK -> target
+
+      - name: Cross-check ABANTO-UNIVERSAL for ${{ matrix.target }}
+        run: |
+          cargo +nightly check \
+            --manifest-path ABANTO-UNIVERSAL/Cargo.toml \
+            -Z json-target-spec \
+            -Z build-std=core,compiler_builtins \
+            -Z build-std-features=compiler-builtins-mem \
+            --target "ABANTO-UNIVERSAL/tools/build/targets/${{ matrix.target }}" \
+            --workspace
+
+      - name: Cross-check ABANTO-DEV-SDK #![no_std] crates for ${{ matrix.target }}
+        run: |
+          cargo +nightly check \
+            --manifest-path ABANTO-DEV-SDK/Cargo.toml \
+            -Z json-target-spec \
+            -Z build-std=core,compiler_builtins \
+            -Z build-std-features=compiler-builtins-mem \
+            --target "ABANTO-UNIVERSAL/tools/build/targets/${{ matrix.target }}" \
+            -p auk-core-sdk -p auk-app-sdk -p auk-gui-sdk -p auk-driver-sdk \
+            -p example-hello-world -p example-hello-gui -p example-sample-driver \
+            -p auk-sdk-compat-suite
+
+  qemu-boot-test:
+    name: QEMU x86_64 Boot Test (Phase 2 Gate)
+    runs-on: ubuntu-latest
+    needs: [bare-metal-matrix]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install QEMU x86_64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          qemu-system-x86_64 --version
+
+      - name: Run headless QEMU boot check when Phase 2 kernel image exists
+        run: |
+          IMAGE_PATH="ABANTO-UNIVERSAL/target/x86_64-auk-none/release/abanto-kernel.iso"
+          if [ ! -f "${IMAGE_PATH}" ]; then
+            echo "NOT RUN: ${IMAGE_PATH} does not exist yet (Phase 1 foundation only — Phase 2 bootable kernel not implemented)."
+            exit 0
+          fi
+          timeout 25 qemu-system-x86_64 \
+            -machine q35 \
+            -m 256M \
+            -display none \
+            -serial file:qemu-serial.log \
+            -no-reboot \
+            -cdrom "${IMAGE_PATH}" || true
+          cat qemu-serial.log
+          grep -q "ABANTO-KERNEL" qemu-serial.log

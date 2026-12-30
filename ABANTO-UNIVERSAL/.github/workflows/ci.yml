@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+# Standalone CI workflow if ABANTO-UNIVERSAL is pushed as its own repository.
+# For the combined monorepo, see /.github/workflows/ci.yml.
+
+name: ABANTO-UNIVERSAL CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-and-test:
+    name: Static Audit, Tests & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview, clippy
+      - run: python3 tools/build/verify-phase1.py
+      - run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --workspace --target "${HOST_TRIPLE}"
+          cargo clippy --workspace --all-targets --target "${HOST_TRIPLE}" -- -D warnings
+
+  bare-metal:
+    name: Bare-Metal Check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [x86_64-auk-none.json, aarch64-auk-none.json, riscv64-auk-none.json]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview
+      - run: |
+          cargo +nightly check \
+            -Z json-target-spec \
+            -Z build-std=core,compiler_builtins \
+            -Z build-std-features=compiler-builtins-mem \
+            --target "tools/build/targets/${{ matrix.target }}" \
+            --workspace
+
+  qemu-boot-test:
+    name: QEMU x86_64 Boot Test (Phase 2 Gate)
+    runs-on: ubuntu-latest
+    needs: [bare-metal]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
+          IMAGE_PATH="target/x86_64-auk-none/release/abanto-kernel.iso"
+          if [ ! -f "${IMAGE_PATH}" ]; then
+            echo "NOT RUN: ${IMAGE_PATH} missing (Phase 1 only — Phase 2 bootable kernel not implemented)."
+            exit 0
+          fi
+          timeout 25 qemu-system-x86_64 -machine q35 -m 256M -display none -serial file:qemu-serial.log -no-reboot -cdrom "${IMAGE_PATH}" || true
+          cat qemu-serial.log
+          grep -q "ABANTO-KERNEL" qemu-serial.log

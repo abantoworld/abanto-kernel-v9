@@ -35,6 +35,7 @@ cargo run -p abanto-dev --target "${HOST_TRIPLE}" -- check-manifest examples/sam
 
 echo "5) Cross-checking #![no_std] SDK crates & examples for bare-metal x86_64..."
 cargo +nightly check \
+  -Z json-target-spec \
   -Z build-std=core,compiler_builtins \
   -Z build-std-features=compiler-builtins-mem \
   --target "${KERNEL_TARGETS}/x86_64-auk-none.json" \
@@ -45,6 +46,7 @@ cargo +nightly check \
 echo "6) Cross-checking #![no_std] SDKs for AArch64 and RISC-V 64..."
 for TARGET_FILE in aarch64-auk-none.json riscv64-auk-none.json; do
   cargo +nightly check \
+    -Z json-target-spec \
     -Z build-std=core,compiler_builtins \
     -Z build-std-features=compiler-builtins-mem \
     --target "${KERNEL_TARGETS}/${TARGET_FILE}" \

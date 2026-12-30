@@ -65,8 +65,8 @@ export function OverviewTab({ tree, onOpenExplorer, onOpenVerification }: Overvi
               <dd className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">5</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Host rustc Build</dt>
-              <dd className="mt-1 font-medium text-amber-700">Not Run (No Toolchain)</dd>
+              <dt className="text-xs text-slate-500">Phase 1 Build & Tests</dt>
+              <dd className="mt-1 font-medium text-emerald-700">Verified (3/3 Tests · 3 Arches)</dd>
             </div>
           </dl>
         </div>

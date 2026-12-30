@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+# ABANTO UNIVERSAL KERNEL V9.0 + ABANTO-DEV-SDK v1.0 — Automatic Release Workflow
+# Triggered automatically when pushing semantic tags matching `v*` (e.g., v9.0.0-phase1)
+# or manually via workflow_dispatch.
+
+name: ABANTO Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g., v9.0.0-phase1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-artifacts:
+    name: Verify & Package Release Archives
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust nightly toolchain
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src, llvm-tools-preview, clippy
+
+      - name: Run static audits
+        run: |
+          python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py
+          python3 ABANTO-DEV-SDK/tools/verify-sdk.py
+
+      - name: Run host unit & compatibility tests
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo test --manifest-path ABANTO-UNIVERSAL/Cargo.toml --workspace --target "${HOST_TRIPLE}"
+          cargo test --manifest-path ABANTO-DEV-SDK/Cargo.toml --workspace --target "${HOST_TRIPLE}"
+
+      - name: Build release host CLI (abanto-dev)
+        run: |
+          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          cargo build --release --manifest-path ABANTO-DEV-SDK/Cargo.toml -p abanto-dev --target "${HOST_TRIPLE}"
+          mkdir -p dist
+          cp "ABANTO-DEV-SDK/target/${HOST_TRIPLE}/release/abanto-dev" "dist/abanto-dev-${{ steps.meta.outputs.tag }}-linux-x86_64"
+
+      - name: Package source archives and SHA-256 checksums
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist
+          tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-universal-${TAG}.tar.gz" ABANTO-UNIVERSAL
+          tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-dev-sdk-${TAG}.tar.gz" ABANTO-DEV-SDK
+          tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-bundle-${TAG}.tar.gz" ABANTO-UNIVERSAL ABANTO-DEV-SDK
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: abanto-release-${{ steps.meta.outputs.tag }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "ABANTO Universal ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          draft: false
+          prerelease: true
+          files: |
+            dist/*

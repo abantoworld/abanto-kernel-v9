@@ -103,6 +103,7 @@ pub const fn spatial_transform_at(x: i32, y: i32, z: i32, z_order: i16, opacity:
 }
 
 /// Fills a bounded rectangle inside a caller-owned `Bgra8888` pixel buffer.
+#[allow(clippy::too_many_arguments)]
 pub fn fill_rect_bgra(
     pixels: &mut [u8],
     surface_width: u32,

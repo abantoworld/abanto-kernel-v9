@@ -12,6 +12,8 @@ auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
 auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
 auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
 auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }
+
+[dev-dependencies]
 example-hello-world = { path = "../../examples/hello-world" }
 example-hello-gui = { path = "../../examples/hello-gui" }
 example-sample-driver = { path = "../../examples/sample-driver" }
