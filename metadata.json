@@ -1,0 +1,6 @@
+{
+  "name": "ABANTO Universal Kernel v9.0",
+  "description": "Phase 1 repository foundation, original #![no_std] Rust API/ABI contracts, architecture reference, and static verification workbench for ABANTO Universal Kernel (AUK) v9.0.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

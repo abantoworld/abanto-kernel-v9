@@ -1,0 +1,22 @@
+[package]
+name = "abanto-kernel"
+version = "9.0.0-phase1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ABANTO-KERNEL independent #![no_std] micro/hybrid kernel skeleton (Phase 2 runtime NOT IMPLEMENTED)"
+
+[lib]
+name = "abanto_kernel"
+path = "src/lib.rs"
+
+[dependencies]
+# Strict independence: kernel depends ONLY on its own ABI, IPC, and driver API contracts.
+# NEVER add auk-os-api, auk-gui-api, CLI, or application crates here.
+auk-kernel-abi = { path = "../../contracts/kernel-abi" }
+auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+auk-driver-api = { path = "../../contracts/driver-api" }
+
+[lints]
+workspace = true

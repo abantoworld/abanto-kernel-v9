@@ -1,0 +1,18 @@
+[package]
+name = "asutra-gui"
+version = "9.0.0-phase1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ASUTRA-GUI independent graphical environment skeleton (Phase 6 NOT IMPLEMENTED)"
+
+[dependencies]
+# Strict independence: GUI consumes only published GUI, OS, and IPC contracts.
+# NEVER depend on abanto-kernel internals.
+auk-gui-api = { path = "../../contracts/gui-api" }
+auk-os-api = { path = "../../contracts/os-api" }
+auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+
+[lints]
+workspace = true

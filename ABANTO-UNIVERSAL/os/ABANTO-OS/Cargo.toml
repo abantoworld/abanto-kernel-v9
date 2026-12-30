@@ -1,0 +1,18 @@
+[package]
+name = "abanto-os"
+version = "9.0.0-phase1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ABANTO-OS independent system services layer skeleton (Phase 4 NOT IMPLEMENTED)"
+
+[dependencies]
+# Strict independence: OS talks through versioned contracts only. Zero GUI dependency.
+auk-os-api = { path = "../../contracts/os-api" }
+auk-kernel-abi = { path = "../../contracts/kernel-abi" }
+auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+auk-driver-api = { path = "../../contracts/driver-api" }
+
+[lints]
+workspace = true

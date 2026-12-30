@@ -1,0 +1,17 @@
+[package]
+name = "abanto-cli"
+version = "9.0.0-phase1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ABANTO-CLI independent shell and recovery console skeleton (Phase 5 NOT IMPLEMENTED)"
+
+[dependencies]
+# Strict independence: CLI runs headless with zero GUI dependency.
+auk-os-api = { path = "../../contracts/os-api" }
+auk-kernel-abi = { path = "../../contracts/kernel-abi" }
+auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+
+[lints]
+workspace = true

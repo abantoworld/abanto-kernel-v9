@@ -1,0 +1,65 @@
+# ABANTO UNIVERSAL KERNEL V9.0 (AUK)
+# Phase 1 — Root Rust Workspace Manifest
+# Target: Real bare-metal PC hardware & multi-architecture platforms (x86_64, AArch64, RISC-V 64)
+# Implementation Status: Phase 1 Foundation (Contracts & Workspace Configured; Runtime Kernels Scheduled for Phase 2+)
+
+[workspace]
+resolver = "2"
+members = [
+    # Original Versioned #![no_std] API / ABI Contracts (Phase 1 — Authored)
+    "contracts/ipc-protocol",
+    "contracts/kernel-abi",
+    "contracts/driver-api",
+    "contracts/os-api",
+    "contracts/gui-api",
+
+    # Independent Core 01: Kernel (Phase 2 & 3 — Skeleton Only / NOT IMPLEMENTED)
+    "kernel/ABANTO-KERNEL",
+
+    # Independent Core 02: Operating System Layer (Phase 4 — Skeleton Only / NOT IMPLEMENTED)
+    "os/ABANTO-OS",
+
+    # Independent Driver Framework (Phase 3 & 8 — Skeleton Only / NOT IMPLEMENTED)
+    "drivers/ABANTO-DRIVERS",
+
+    # Independent Core 03: Graphical Environment (Phase 6 — Skeleton Only / NOT IMPLEMENTED)
+    "gui/ASUTRA-GUI",
+
+    # Independent Command Line Interface (Phase 5 — Skeleton Only / NOT IMPLEMENTED)
+    "cli/ABANTO-CLI",
+]
+
+# Note: kernel/ABANTO-KERNEL must be built for bare-metal targets
+# (e.g., tools/build/targets/x86_64-auk-none.json) with `-Z build-std=core,compiler_builtins`.
+# Contract crates are pure #![no_std] and have zero external or host-OS dependencies.
+
+[workspace.package]
+version = "9.0.0-phase1"
+edition = "2021"
+rust-version = "1.81"
+license = "Apache-2.0 OR MIT"
+authors = ["ABANTO Universal Kernel Engineering"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"
+undocumented_unsafe_blocks = "deny"
+std_instead_of_core = "deny"
+alloc_instead_of_core = "deny"
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = false
