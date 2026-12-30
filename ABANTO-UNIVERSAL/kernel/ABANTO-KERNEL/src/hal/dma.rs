@@ -182,10 +182,15 @@ pub const MAX_MMIO_GRANTS: usize = 32;
 /// Capability-gated MMIO BAR aperture granted to one isolated Ring-3 `.adm` driver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MmioGrantEntry {
+    /// Isolated domain holding exclusive access to this BAR aperture.
     pub owner: DomainId,
+    /// Granule-aligned physical start address of the MMIO BAR.
     pub base_phys: u64,
+    /// Granule-aligned byte size of the granted MMIO region.
     pub byte_len: u64,
+    /// Capability token authorizing MMIO BAR access.
     pub cap_token: AbantoCapToken,
+    /// True while this MMIO grant slot is active.
     pub active: bool,
 }
 

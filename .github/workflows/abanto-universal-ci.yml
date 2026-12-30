@@ -103,7 +103,7 @@ jobs:
           cargo --version >&2
           for spec in tools/build/targets/*.json; do
             echo "--- Checking target spec: $spec ---" >&2
-            rustc --target "$spec" --print target-spec-json >/dev/null || true
+            rustc -Z unstable-options --target "$spec" --print target-spec-json >/dev/null || true
           done
           echo "--- Running cargo check-contracts-x86 ---" >&2
           cargo check-contracts-x86 || true

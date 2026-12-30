@@ -517,7 +517,8 @@ mod tests {
             x += 1;
         }
         assert_eq!(gf256_inv(0), Err(RsError::DivisionByZero));
-        assert_eq!(gf256_mul(0x57, 0x83), 0xC1);
+        assert_eq!(gf256_mul(0x57, 0x83), 0x31);
+        assert_eq!(gf256_mul(0x8E, 0x02), 0x01);
     }
 
     #[test]

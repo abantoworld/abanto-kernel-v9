@@ -1,0 +1,550 @@
+--- [CARGO TAIL] `cargo check-contracts-arm64` (exit 101) — last 12 lines ---
+error: failed to run `rustc` to learn about target-specific information
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: invalid aarch64 ABI combination:
+         LLVM ABI: 
+         Rust-specific ABI: Some(Softfloat)
+         cfg(target_abi): 
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+--- [CARGO FAIL] `cargo check-boot-arm64` (exit 101) — extracted error diagnostics (7 lines) ---
+  error: error loading target specification: invalid aarch64 ABI combination:
+         LLVM ABI: 
+         Rust-specific ABI: Some(Softfloat)
+         cfg(target_abi): 
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [CARGO TAIL] `cargo check-boot-arm64` (exit 101) — last 12 lines ---
+error: failed to run `rustc` to learn about target-specific information
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: invalid aarch64 ABI combination:
+         LLVM ABI: 
+         Rust-specific ABI: Some(Softfloat)
+         cfg(target_abi): 
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+--- [CARGO FAIL] `cargo check-kernel-arm64` (exit 101) — extracted error diagnostics (7 lines) ---
+  error: error loading target specification: invalid aarch64 ABI combination:
+         LLVM ABI: 
+         Rust-specific ABI: Some(Softfloat)
+         cfg(target_abi): 
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [CARGO TAIL] `cargo check-kernel-arm64` (exit 101) — last 12 lines ---
+error: failed to run `rustc` to learn about target-specific information
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: invalid aarch64 ABI combination:
+         LLVM ABI: 
+         Rust-specific ABI: Some(Softfloat)
+         cfg(target_abi): 
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+ABANTO-KERNEL (AK) v9.0 — Static & Architecture Audit
+============================================================
+[PASS   ] Repository Structure: 20/20 required directories present
+[PASS   ] Bare-Metal Target Specs (3 Arches): x86_64, AArch64, and RISC-V 64 target JSON specs valid
+[PASS   ] #![no_std] & Zero-Heap Policy (All Crates): 11/11 crates declare #![no_std]; 0 std:: violations; 0 alloc:: across all crates
+[PASS   ] Static Rust Delimiter Balance: 75/75 Rust source files pass delimiter balance check
+[PASS   ] Strict Independence Boundaries: 10/10 Cargo manifests satisfy Kernel/OS/GUI/CLI/Driver isolation
+[PASS   ] Original Syntax (Zero Foreign Kernel Copy): 75/75 Rust files free of Linux/POSIX/Windows/X11/Wayland identifiers
+[PASS   ] Strict abanto-kernel Naming Only: 0 legacy prefix hits across all Rust, Cargo, linker, asm, JSON, and script files
+[PASS   ] 32-Byte Envelope Contract (AKB8/AOS8/AUI8/ADM8/AEP8): All 5 canonical magics and compile-time 32-byte / 8-byte-align assertions locked
+[PASS   ] AKB8 Core Subsystems (Tier 0/1/2/4): SMP wakeup, W^X paging & CR3 isolation, Kani proofs, AFS24 GPT scan, abanto_bin, and VfsDispatch present
+[PASS   ] AOS8 Core Subsystems (Ring-3): FsClient (abanto://, usb0://), 0xAB80 Mesh, apm hot-swap, and CLI (ls/mkdir/write/cat/rm/snap/db) present
+[PASS   ] AUI8 Core Subsystems (Ring-3): Lock-free ASBC glass UI, apm GUI manager, > RUN APP launcher, and live .aep compositor present
+[PASS   ] ADM8 AFS-ULTIMA (abantofs.adm / v25): 10-subsystem AFS-ULTIMA (0xAF240001, horizon 2426, ChaCha20-Poly1305, SHA3-256 Merkle, DME2, RS(512,480)) present
+[PASS   ] Hardware Bootstrap Layer (boot-manager/): Independent #![no_std] boot planner, 32-byte ABBT handoff, 4 mode profiles, CR3/TTBR0/satp layout, and xAPIC/GIC/PLIC handoff present
+[PASS   ] Multi-Architecture Backend & W^X Linker Scripts: x86_64/AArch64/RISC-V 64 global_asm! _start, entry.S -> abanto_kernel_rust_entry, Mode 4 3-binary gate, W^X linker.ld, GDT/IDT/EL2->EL1/stvec, CR3/TTBR0/satp, xAPIC/GIC/PLIC, timers & SMP verified
+[PASS   ] Pure Kernel Boundary & Isolated ADM8 Drivers: 0 OS/GUI/device drivers inside abanto-kernel; NVMe/USB/GPU/Network/Audio/Input isolated as Ring-3 ADM8
+[PASS   ] 4-Way Isolation Runtime, AEP8 Sandbox & Mode 4 Proof: abanto_bin 4-way CR3/TTBR0/satp + IPC spawn, 32-byte AEP8 sandbox lock, and OS-free Mode 4 live .aep boot verified
+[PASS   ] Real Crypto, GF(2^8) RS(512,480) & Live Hot-Swap: RFC 8439 ChaCha20-Poly1305, FIPS 202 SHA3-256 Merkle, GF(2^8) RS(512,480)/RS(255,223), NVMe IPC, VfsDispatch swap & apm rollback verified (zero heap)
+[PASS   ] All Device Support & Driver Quarantine Flow: PCIe ECAM/ACPI/FDT/xHCI discovery, DMA/MMIO cap guard & revoke, 6 isolated Ring-3 .adm drivers, and DriverRegistry quarantine/hot-swap verified
+[PASS   ] 100% Zero-Copy Pure Hybrid Kernel Boundary: FLAG_BORROWED PageGrantTable, FastpathDoorbellTable, LockFreeSpscIndex SPSC rings across all drivers, 0 bounce/memcpy paths, and 0 Ring-0 bleed verified
+[FAIL   ] Rust Build, Unit Tests & 3-Arch Checks: cargo test --workspace (exit 101); cargo check-contracts-arm64 (exit 101); cargo check-boot-arm64 (exit 101); cargo check-kernel-arm64 (exit 101)
+[NOT RUN] Live Hardware / QEMU Boot: No bootable binary linked yet; hardware entry assembly, MMU/GIC/PLIC writes, and QEMU run pending.
+------------------------------------------------------------
+Audit result: FAIL
+ERROR: verify-phase1.py --run-cargo failed. Running direct Cargo diagnostics...
+--- Direct diagnostic: cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.06s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Direct diagnostic: cargo test --lib ---
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:184:5
+    |
+184 |     pub vendor_id: u16,
+    |     ^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:185:5
+    |
+185 |     pub device_id: u16,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:186:5
+    |
+186 |     pub class_code: u8,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:187:5
+    |
+187 |     pub subclass: u8,
+    |     ^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:188:5
+    |
+188 |     pub prog_if: u8,
+    |     ^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:189:5
+    |
+189 |     pub header_type: u8,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:190:5
+    |
+190 |     pub bar0: u32,
+    |     ^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:191:5
+    |
+191 |     pub bar1: u32,
+    |     ^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:192:5
+    |
+192 |     pub irq_line: u8,
+    |     ^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:418:5
+    |
+418 |     pub magic: u32,
+    |     ^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:419:5
+    |
+419 |     pub total_size: u32,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:420:5
+    |
+420 |     pub off_dt_struct: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:421:5
+    |
+421 |     pub off_dt_strings: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:422:5
+    |
+422 |     pub size_dt_strings: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:423:5
+    |
+423 |     pub size_dt_struct: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:583:5
+    |
+583 |     Unknown = 0,
+    |     ^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:584:5
+    |
+584 |     FullSpeed = 1,
+    |     ^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:585:5
+    |
+585 |     LowSpeed = 2,
+    |     ^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:586:5
+    |
+586 |     HighSpeed = 3,
+    |     ^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:587:5
+    |
+587 |     SuperSpeed = 4,
+    |     ^^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:588:5
+    |
+588 |     SuperSpeedPlus = 5,
+    |     ^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:594:5
+    |
+594 |     pub port_index: u8,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:595:5
+    |
+595 |     pub connected: bool,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:596:5
+    |
+596 |     pub enabled: bool,
+    |     ^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:597:5
+    |
+597 |     pub in_reset: bool,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:598:5
+    |
+598 |     pub speed: UsbPortSpeed,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:185:5
+    |
+185 |     pub owner: DomainId,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:186:5
+    |
+186 |     pub base_phys: u64,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:187:5
+    |
+187 |     pub byte_len: u64,
+    |     ^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:188:5
+    |
+188 |     pub cap_token: AbantoCapToken,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:189:5
+    |
+189 |     pub active: bool,
+    |     ^^^^^^^^^^^^^^^^
+warning: `abanto-kernel` (lib test) generated 31 warnings
+    Finished `test` profile [optimized + partial debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-boot-manager/0dfdef7ab249b69b/out/abanto_boot_manager-0dfdef7ab249b69b)
+running 3 tests
+test tests::enforces_direct_gui_mode_framebuffer_and_os_free_flag ... ok
+test tests::builds_boot_plan_for_all_three_architectures ... ok
+test tests::rejects_unmasked_interrupts_or_non_akb8_kernel_envelope ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-cli/12394828fbe1dea5/out/abanto_cli-12394828fbe1dea5)
+running 1 test
+test command::tests::parses_original_grammar_and_enforces_cli_mode_gate ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-driver-api/d024704495052a92/out/abanto_driver_api-d024704495052a92)
+running 1 test
+test tests::fault_report_v2_preserves_full_64bit_ip ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-drivers/1541199af8c3612a/out/abanto_drivers-1541199af8c3612a)
+running 20 tests
+test adm8_modules::tests::all_six_hardware_drivers_are_isolated_ring3_adm8_modules ... ok
+test afs_ultima::tests::real_aead_seal_open_and_sha3_merkle_proof_integrate_with_afs_ultima ... ok
+test afs_ultima::tests::validates_full_10_subsystem_afs_ultima_and_hot_swap_v24_to_v25 ... ok
+test crypto::tests::fips202_sha3_256_nist_vectors ... ok
+test crypto::tests::rfc8439_chacha20_block_vector ... ok
+test devices::audio_adm::tests::exchanges_flag_borrowed_pcm_windows_over_lock_free_spsc_without_memcpy ... ok
+test crypto::tests::merkle_tree_build_verify_and_tamper_detection ... ok
+test crypto::tests::rfc8439_chacha20_poly1305_aead_vector_and_tamper_rejection ... ok
+test crypto::tests::rfc8439_poly1305_vector ... ok
+test devices::net_virtio_adm::tests::enforces_dma_bounds_on_asutra_net_tx_rx_rings ... ok
+test devices::nvme_adm::tests::submits_4kn_dma_checked_io_and_polls_phase_tagged_completion ... ok
+test devices::gpu_adm::tests::validates_gop_scanout_and_virtio_gpu_command_ring ... ok
+test devices::input_adm::tests::aggregates_keyboard_mouse_and_touch_events_from_usb_ring ... ok
+test nvme_ipc::tests::builds_validated_zero_copy_ipc_request_to_nvme_driver ... ok
+test registry::tests::quarantines_on_dma_violation_heartbeat_timeout_and_recovers_via_rollback ... ok
+test registry::tests::validates_driver_and_quarantines_after_exhausting_restart_budget ... ok
+test rs512_480::tests::gf256_field_axioms_hold ... FAILED
+test devices::usb_xhci_adm::tests::pushes_and_pops_hid_events_through_asutra_input_ring ... ok
+test rs512_480::tests::rs255_223_recovers_any_32_arbitrary_erasures_in_single_codeword ... ok
+test rs512_480::tests::rs512_480_recovers_32_lost_and_corrupt_shards_exactly ... ok
+failures:
+---- rs512_480::tests::gf256_field_axioms_hold stdout ----
+thread 'rs512_480::tests::gf256_field_axioms_hold' (3852) panicked at drivers/ABANTO-DRIVERS/src/rs512_480.rs:520:9:
+assertion `left == right` failed
+  left: 49
+ right: 193
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    rs512_480::tests::gf256_field_axioms_hold
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p abanto-drivers --lib`
+Error: Process completed with exit code 1.
+0s
+Run echo "=== Direct Cargo Failure Diagnostics ===" >&2
+=== Direct Cargo Failure Diagnostics ===
+rustc 1.103.0-nightly (86e1353db 2026-12-29)
+cargo 1.103.0-nightly (02e765c49 2026-12-25)
+--- Checking target spec: tools/build/targets/aarch64-abanto-none.json ---
+error: the `-Z unstable-options` flag must also be passed to enable the `target-spec-json` print option
+--- Checking target spec: tools/build/targets/riscv64-abanto-none.json ---
+error: the `-Z unstable-options` flag must also be passed to enable the `target-spec-json` print option
+--- Checking target spec: tools/build/targets/x86_64-abanto-none.json ---
+error: the `-Z unstable-options` flag must also be passed to enable the `target-spec-json` print option
+--- Running cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.06s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Running cargo test --workspace --lib ---
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:184:5
+    |
+184 |     pub vendor_id: u16,
+    |     ^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:185:5
+    |
+185 |     pub device_id: u16,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:186:5
+    |
+186 |     pub class_code: u8,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:187:5
+    |
+187 |     pub subclass: u8,
+    |     ^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:188:5
+    |
+188 |     pub prog_if: u8,
+    |     ^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:189:5
+    |
+189 |     pub header_type: u8,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:190:5
+    |
+190 |     pub bar0: u32,
+    |     ^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:191:5
+    |
+191 |     pub bar1: u32,
+    |     ^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:192:5
+    |
+192 |     pub irq_line: u8,
+    |     ^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:418:5
+    |
+418 |     pub magic: u32,
+    |     ^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:419:5
+    |
+419 |     pub total_size: u32,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:420:5
+    |
+420 |     pub off_dt_struct: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:421:5
+    |
+421 |     pub off_dt_strings: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:422:5
+    |
+422 |     pub size_dt_strings: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:423:5
+    |
+423 |     pub size_dt_struct: u32,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:583:5
+    |
+583 |     Unknown = 0,
+    |     ^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:584:5
+    |
+584 |     FullSpeed = 1,
+    |     ^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:585:5
+    |
+585 |     LowSpeed = 2,
+    |     ^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:586:5
+    |
+586 |     HighSpeed = 3,
+    |     ^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:587:5
+    |
+587 |     SuperSpeed = 4,
+    |     ^^^^^^^^^^
+warning: missing documentation for a variant
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:588:5
+    |
+588 |     SuperSpeedPlus = 5,
+    |     ^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:594:5
+    |
+594 |     pub port_index: u8,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:595:5
+    |
+595 |     pub connected: bool,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:596:5
+    |
+596 |     pub enabled: bool,
+    |     ^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:597:5
+    |
+597 |     pub in_reset: bool,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/discovery.rs:598:5
+    |
+598 |     pub speed: UsbPortSpeed,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:185:5
+    |
+185 |     pub owner: DomainId,
+    |     ^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:186:5
+    |
+186 |     pub base_phys: u64,
+    |     ^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:187:5
+    |
+187 |     pub byte_len: u64,
+    |     ^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:188:5
+    |
+188 |     pub cap_token: AbantoCapToken,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+warning: missing documentation for a struct field
+   --> kernel/ABANTO-KERNEL/src/hal/dma.rs:189:5
+    |
+189 |     pub active: bool,
+    |     ^^^^^^^^^^^^^^^^
+warning: `abanto-kernel` (lib test) generated 31 warnings
+    Finished `test` profile [optimized + partial debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-boot-manager/0dfdef7ab249b69b/out/abanto_boot_manager-0dfdef7ab249b69b)
+     Running unittests src/lib.rs (target/debug/build/abanto-cli/12394828fbe1dea5/out/abanto_cli-12394828fbe1dea5)
+running 3 tests
+test tests::builds_boot_plan_for_all_three_architectures ... ok
+test tests::enforces_direct_gui_mode_framebuffer_and_os_free_flag ... ok
+test tests::rejects_unmasked_interrupts_or_non_akb8_kernel_envelope ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-driver-api/d024704495052a92/out/abanto_driver_api-d024704495052a92)
+     Running unittests src/lib.rs (target/debug/build/abanto-drivers/1541199af8c3612a/out/abanto_drivers-1541199af8c3612a)
+running 1 test
+test command::tests::parses_original_grammar_and_enforces_cli_mode_gate ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 1 test
+test tests::fault_report_v2_preserves_full_64bit_ip ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 20 tests
+test adm8_modules::tests::all_six_hardware_drivers_are_isolated_ring3_adm8_modules ... ok
+test crypto::tests::fips202_sha3_256_nist_vectors ... ok
+test afs_ultima::tests::validates_full_10_subsystem_afs_ultima_and_hot_swap_v24_to_v25 ... ok
+test afs_ultima::tests::real_aead_seal_open_and_sha3_merkle_proof_integrate_with_afs_ultima ... ok
+test crypto::tests::rfc8439_chacha20_poly1305_aead_vector_and_tamper_rejection ... ok
+test crypto::tests::rfc8439_poly1305_vector ... ok
+test devices::audio_adm::tests::exchanges_flag_borrowed_pcm_windows_over_lock_free_spsc_without_memcpy ... ok
+test devices::gpu_adm::tests::validates_gop_scanout_and_virtio_gpu_command_ring ... ok
+test devices::net_virtio_adm::tests::enforces_dma_bounds_on_asutra_net_tx_rx_rings ... ok
+test devices::input_adm::tests::aggregates_keyboard_mouse_and_touch_events_from_usb_ring ... ok
+test devices::nvme_adm::tests::submits_4kn_dma_checked_io_and_polls_phase_tagged_completion ... ok
+test devices::usb_xhci_adm::tests::pushes_and_pops_hid_events_through_asutra_input_ring ... ok
+test nvme_ipc::tests::builds_validated_zero_copy_ipc_request_to_nvme_driver ... ok
+test registry::tests::quarantines_on_dma_violation_heartbeat_timeout_and_recovers_via_rollback ... ok
+test registry::tests::validates_driver_and_quarantines_after_exhausting_restart_budget ... ok
+test rs512_480::tests::gf256_field_axioms_hold ... FAILED
+test crypto::tests::merkle_tree_build_verify_and_tamper_detection ... ok
+test crypto::tests::rfc8439_chacha20_block_vector ... ok
+test rs512_480::tests::rs255_223_recovers_any_32_arbitrary_erasures_in_single_codeword ... ok
+test rs512_480::tests::rs512_480_recovers_32_lost_and_corrupt_shards_exactly ... ok
+failures:
+---- rs512_480::tests::gf256_field_axioms_hold stdout ----
+thread 'rs512_480::tests::gf256_field_axioms_hold' (3935) panicked at drivers/ABANTO-DRIVERS/src/rs512_480.rs:520:9:
+assertion `left == right` failed
+  left: 49
+ right: 193
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `-p abanto-drivers --lib`
+failures:
+    rs512_480::tests::gf256_field_axioms_hold
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+0s
+1s
+1s
+Run actions/upload-artifact@v4
+(node:3938) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:3938) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 5089
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is ccffe19a4ba1692798f8ac14ed0aea222ef14ddb194328c39c6441fc90352965
+Finalizing artifact upload
+Artifact abanto-universal-ci-artifacts.zip successfully finalized. Artifact ID 18283595477
+Artifact abanto-universal-ci-artifacts has been successfully uploaded! Final size is 5089 bytes. Artifact ID is 18283595477
+Artifact download URL: https://github.com/abantoworld/abanto-kernel-v9/actions/runs/52852768049/artifacts/18283595477
+0s
+0s
+0s
+Post job cleanup.
+/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/1032991f-2914-452d-af4b-3f432f2fbbb6' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+/usr/bin/git config --global --add safe.directory /home/runner/work/abanto-kernel-v9/abanto-kernel-v9
+/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url

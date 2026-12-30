@@ -181,14 +181,23 @@ impl PcieEcamWindow {
 /// Decoded Type-0 PCIe configuration header (first 64 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PcieFunctionHeader {
+    /// PCI SIG assigned Vendor ID (`0xFFFF` if unpopulated).
     pub vendor_id: u16,
+    /// Vendor assigned Device ID.
     pub device_id: u16,
+    /// Base PCI class code (e.g., `0x01` Mass Storage, `0x03` Display).
     pub class_code: u8,
+    /// PCI subclass code (e.g., `0x08` NVM Express).
     pub subclass: u8,
+    /// Programming interface register (e.g., `0x02` NVMe, `0x30` xHCI).
     pub prog_if: u8,
+    /// PCI header type layout identifier (bits `6..0` = `0` for Type-0).
     pub header_type: u8,
+    /// Base Address Register 0 raw 32-bit value.
     pub bar0: u32,
+    /// Base Address Register 1 (upper 32 bits for 64-bit BAR0).
     pub bar1: u32,
+    /// Configured legacy/PIC interrupt line number.
     pub irq_line: u8,
 }
 
@@ -415,11 +424,17 @@ pub fn parse_acpi_mcfg(mcfg: &[u8], out: &mut [PcieEcamWindow]) -> Result<usize,
 /// Parsed Flattened Device-Tree header (`AArch64` / `RISC-V 64` platform discovery).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FdtHeader {
+    /// Big-endian FDT magic (`0xD00DFEED`).
     pub magic: u32,
+    /// Total serialized Device-Tree blob length in bytes.
     pub total_size: u32,
+    /// Byte offset to the flattened structure block.
     pub off_dt_struct: u32,
+    /// Byte offset to the flattened strings table.
     pub off_dt_strings: u32,
+    /// Strings table length in bytes.
     pub size_dt_strings: u32,
+    /// Structure block length in bytes.
     pub size_dt_struct: u32,
 }
 
@@ -580,21 +595,32 @@ pub fn scan_fdt_devices(
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsbPortSpeed {
+    /// Unrecognized or unnegotiated port speed.
     Unknown = 0,
+    /// USB 1.1 Full Speed (`12 Mbps`).
     FullSpeed = 1,
+    /// USB 1.0 Low Speed (`1.5 Mbps`).
     LowSpeed = 2,
+    /// USB 2.0 High Speed (`480 Mbps`).
     HighSpeed = 3,
+    /// USB 3.0 SuperSpeed (`5 Gbps`).
     SuperSpeed = 4,
+    /// USB 3.1/3.2 SuperSpeedPlus (`10+ Gbps`).
     SuperSpeedPlus = 5,
 }
 
 /// Decoded xHCI root hub port status snapshot (`PORTSC`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XhciPortState {
+    /// Zero-based xHCI root hub port index.
     pub port_index: u8,
+    /// True when Current Connect Status (`CCS`) bit is asserted.
     pub connected: bool,
+    /// True when Port Enabled/Disabled (`PED`) bit is asserted.
     pub enabled: bool,
+    /// True while Port Reset (`PR`) is in progress.
     pub in_reset: bool,
+    /// Negotiated USB port link speed.
     pub speed: UsbPortSpeed,
 }
 
