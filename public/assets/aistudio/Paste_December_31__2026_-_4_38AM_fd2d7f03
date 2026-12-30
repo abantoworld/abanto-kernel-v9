@@ -1,0 +1,370 @@
+Run set -o pipefail
+==> Verifying 3 custom bare-metal target JSON specs...
+    [OK] tools/build/targets/x86_64-abanto-none.json
+    [OK] tools/build/targets/aarch64-abanto-none.json
+    [OK] tools/build/targets/riscv64-abanto-none.json
+==> Running ABANTO-KERNEL v9.0 static & Cargo verification...
+--- [CARGO TAIL] `cargo check-contracts-arm64` (exit 101) — last 7 lines ---
+   Compiling compiler_builtins v0.1.160 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+error: data-layout for target `aarch64-abanto-none-8087110231567112257`, `e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`, differs from LLVM target's `aarch64-unknown-none` default layout, `e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`
+error: could not compile `core` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `compiler_builtins` (lib) due to 1 previous error
+--- [end cargo stderr] ---
+--- [CARGO TAIL] `cargo check-boot-arm64` (exit 101) — last 7 lines ---
+   Compiling core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling compiler_builtins v0.1.160 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+error: data-layout for target `aarch64-abanto-none-8087110231567112257`, `e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`, differs from LLVM target's `aarch64-unknown-none` default layout, `e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`
+error: could not compile `core` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `compiler_builtins` (lib) due to 1 previous error
+--- [end cargo stderr] ---
+--- [CARGO TAIL] `cargo check-kernel-arm64` (exit 101) — last 7 lines ---
+   Compiling core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling compiler_builtins v0.1.160 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+error: data-layout for target `aarch64-abanto-none-8087110231567112257`, `e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`, differs from LLVM target's `aarch64-unknown-none` default layout, `e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32`
+error: could not compile `core` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `compiler_builtins` (lib) due to 1 previous error
+--- [end cargo stderr] ---
+ABANTO-KERNEL (AK) v9.0 — Static & Architecture Audit
+============================================================
+[PASS   ] Repository Structure: 20/20 required directories present
+[PASS   ] Bare-Metal Target Specs (3 Arches): x86_64, AArch64, and RISC-V 64 target JSON specs valid
+[PASS   ] #![no_std] & Zero-Heap Policy (All Crates): 11/11 crates declare #![no_std]; 0 std:: violations; 0 alloc:: across all crates
+[PASS   ] Static Rust Delimiter Balance: 75/75 Rust source files pass delimiter balance check
+[PASS   ] Strict Independence Boundaries: 10/10 Cargo manifests satisfy Kernel/OS/GUI/CLI/Driver isolation
+[PASS   ] Original Syntax (Zero Foreign Kernel Copy): 75/75 Rust files free of Linux/POSIX/Windows/X11/Wayland identifiers
+[PASS   ] Strict abanto-kernel Naming Only: 0 legacy prefix hits across all Rust, Cargo, linker, asm, JSON, and script files
+[PASS   ] 32-Byte Envelope Contract (AKB8/AOS8/AUI8/ADM8/AEP8): All 5 canonical magics and compile-time 32-byte / 8-byte-align assertions locked
+[PASS   ] AKB8 Core Subsystems (Tier 0/1/2/4): SMP wakeup, W^X paging & CR3 isolation, Kani proofs, AFS24 GPT scan, abanto_bin, and VfsDispatch present
+[PASS   ] AOS8 Core Subsystems (Ring-3): FsClient (abanto://, usb0://), 0xAB80 Mesh, apm hot-swap, and CLI (ls/mkdir/write/cat/rm/snap/db) present
+[PASS   ] AUI8 Core Subsystems (Ring-3): Lock-free ASBC glass UI, apm GUI manager, > RUN APP launcher, and live .aep compositor present
+[PASS   ] ADM8 AFS-ULTIMA (abantofs.adm / v25): 10-subsystem AFS-ULTIMA (0xAF240001, horizon 2426, ChaCha20-Poly1305, SHA3-256 Merkle, DME2, RS(512,480)) present
+[PASS   ] Hardware Bootstrap Layer (boot-manager/): Independent #![no_std] boot planner, 32-byte ABBT handoff, 4 mode profiles, CR3/TTBR0/satp layout, and xAPIC/GIC/PLIC handoff present
+[PASS   ] Multi-Architecture Backend & W^X Linker Scripts: x86_64/AArch64/RISC-V 64 global_asm! _start, entry.S -> abanto_kernel_rust_entry, Mode 4 3-binary gate, W^X linker.ld, GDT/IDT/EL2->EL1/stvec, CR3/TTBR0/satp, xAPIC/GIC/PLIC, timers & SMP verified
+[PASS   ] Pure Kernel Boundary & Isolated ADM8 Drivers: 0 OS/GUI/device drivers inside abanto-kernel; NVMe/USB/GPU/Network/Audio/Input isolated as Ring-3 ADM8
+[PASS   ] 4-Way Isolation Runtime, AEP8 Sandbox & Mode 4 Proof: abanto_bin 4-way CR3/TTBR0/satp + IPC spawn, 32-byte AEP8 sandbox lock, and OS-free Mode 4 live .aep boot verified
+[PASS   ] Real Crypto, GF(2^8) RS(512,480) & Live Hot-Swap: RFC 8439 ChaCha20-Poly1305, FIPS 202 SHA3-256 Merkle, GF(2^8) RS(512,480)/RS(255,223), NVMe IPC, VfsDispatch swap & apm rollback verified (zero heap)
+[PASS   ] All Device Support & Driver Quarantine Flow: PCIe ECAM/ACPI/FDT/xHCI discovery, DMA/MMIO cap guard & revoke, 6 isolated Ring-3 .adm drivers, and DriverRegistry quarantine/hot-swap verified
+[PASS   ] 100% Zero-Copy Pure Hybrid Kernel Boundary: FLAG_BORROWED PageGrantTable, FastpathDoorbellTable, LockFreeSpscIndex SPSC rings across all drivers, 0 bounce/memcpy paths, and 0 Ring-0 bleed verified
+[FAIL   ] Rust Build, Unit Tests & 3-Arch Checks: cargo check-contracts-arm64 (exit 101); cargo check-boot-arm64 (exit 101); cargo check-kernel-arm64 (exit 101)
+[NOT RUN] Live Hardware / QEMU Boot: No bootable binary linked yet; hardware entry assembly, MMU/GIC/PLIC writes, and QEMU run pending.
+------------------------------------------------------------
+Audit result: FAIL
+ERROR: verify-phase1.py --run-cargo failed. Running direct Cargo diagnostics...
+--- Direct diagnostic: cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Direct diagnostic: cargo test --lib ---
+    Finished `test` profile [optimized + partial debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/build/abanto-boot-manager/0dfdef7ab249b69b/out/abanto_boot_manager-0dfdef7ab249b69b)
+running 3 tests
+test tests::builds_boot_plan_for_all_three_architectures ... ok
+test tests::enforces_direct_gui_mode_framebuffer_and_os_free_flag ... ok
+test tests::rejects_unmasked_interrupts_or_non_akb8_kernel_envelope ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-cli/12394828fbe1dea5/out/abanto_cli-12394828fbe1dea5)
+running 1 test
+test command::tests::parses_original_grammar_and_enforces_cli_mode_gate ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-driver-api/d024704495052a92/out/abanto_driver_api-d024704495052a92)
+running 1 test
+test tests::fault_report_v2_preserves_full_64bit_ip ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-drivers/1541199af8c3612a/out/abanto_drivers-1541199af8c3612a)
+running 20 tests
+test adm8_modules::tests::all_six_hardware_drivers_are_isolated_ring3_adm8_modules ... ok
+test crypto::tests::fips202_sha3_256_nist_vectors ... ok
+test afs_ultima::tests::validates_full_10_subsystem_afs_ultima_and_hot_swap_v24_to_v25 ... ok
+test crypto::tests::rfc8439_chacha20_block_vector ... ok
+test crypto::tests::merkle_tree_build_verify_and_tamper_detection ... ok
+test afs_ultima::tests::real_aead_seal_open_and_sha3_merkle_proof_integrate_with_afs_ultima ... ok
+test crypto::tests::rfc8439_chacha20_poly1305_aead_vector_and_tamper_rejection ... ok
+test crypto::tests::rfc8439_poly1305_vector ... ok
+test devices::audio_adm::tests::exchanges_flag_borrowed_pcm_windows_over_lock_free_spsc_without_memcpy ... ok
+test devices::gpu_adm::tests::validates_gop_scanout_and_virtio_gpu_command_ring ... ok
+test devices::net_virtio_adm::tests::enforces_dma_bounds_on_asutra_net_tx_rx_rings ... ok
+test devices::nvme_adm::tests::submits_4kn_dma_checked_io_and_polls_phase_tagged_completion ... ok
+test devices::input_adm::tests::aggregates_keyboard_mouse_and_touch_events_from_usb_ring ... ok
+test registry::tests::quarantines_on_dma_violation_heartbeat_timeout_and_recovers_via_rollback ... ok
+test registry::tests::validates_driver_and_quarantines_after_exhausting_restart_budget ... ok
+test nvme_ipc::tests::builds_validated_zero_copy_ipc_request_to_nvme_driver ... ok
+test devices::usb_xhci_adm::tests::pushes_and_pops_hid_events_through_asutra_input_ring ... ok
+test rs512_480::tests::gf256_field_axioms_hold ... ok
+test rs512_480::tests::rs255_223_recovers_any_32_arbitrary_erasures_in_single_codeword ... ok
+test rs512_480::tests::rs512_480_recovers_32_lost_and_corrupt_shards_exactly ... ok
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-gui-api/08642b21594e7940/out/abanto_gui_api-08642b21594e7940)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-ipc-protocol/b214d0adde09ccfa/out/abanto_ipc_protocol-b214d0adde09ccfa)
+running 4 tests
+test tests::header_size_and_validation ... ok
+test tests::flag_borrowed_and_lock_free_spsc_index_work ... ok
+test tests::shared_window_granule_and_overflow_checks ... ok
+test tests::version_negotiation_matrix ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-kernel/dda2b2cbe552d736/out/abanto_kernel-dda2b2cbe552d736)
+running 48 tests
+test arch::aarch64::tests::encodes_tcr_el1_generic_timer_and_psci_cpu_on ... ok
+test arch::aarch64::tests::encodes_arm64_ttbr0_and_vmsav8_wx_rules ... ok
+test arch::aarch64::tests::validates_gic_versions_and_intid_bounds ... ok
+test arch::riscv64::tests::encodes_riscv64_satp_and_wx_pte_rules ... ok
+test arch::riscv64::tests::validates_plic_source_completion_bounds ... ok
+test arch::tests::all_three_architectures_registered_with_portable_baseline ... ok
+test arch::x86_64::tests::encodes_gdt_idt_timer_and_smp_init_sipi ... ok
+test arch::x86_64::tests::encodes_x86_cr3_and_wx_pte_rules ... ok
+test arch::riscv64::tests::encodes_stvec_timer_deadline_and_sbi_hsm_start ... ok
+test arch::x86_64::tests::validates_xapic_state_and_eoi_vector_bounds ... ok
+test boot::bootstrap::tests::bootstraps_all_three_mandatory_architectures_to_core_ready ... ok
+test boot::entry::tests::enforces_strict_three_binary_separation_and_mode4_os_free_boot ... ok
+test boot::tests::rejects_invalid_boot_handoffs ... ok
+test boot::tests::validates_all_three_arches_headless_and_gui ... ok
+test hal::discovery::tests::acpi_mcfg_and_xhci_port_enumeration_work ... ok
+test hal::discovery::tests::fdt_scanner_extracts_virtio_mmio_device ... ok
+test hal::bus::tests::matches_pci_and_devicetree_records_across_arches ... ok
+test hal::discovery::tests::pcie_ecam_config_address_and_class_classification ... ok
+test hal::dma::tests::enforces_dma_mmio_bounds_and_atomic_quarantine_revocation ... ok
+test hal::dma::tests::enforces_granule_alignment_overlap_and_reclaim ... ok
+test kernel_core::abanto_bin::tests::validates_adm8_and_aep8_with_mandatory_cr3_isolation ... ok
+test hal::tests::page_granule_alignment_rules ... ok
+test kernel_core::allocator::tests::alloc_feature_policy_is_strictly_disabled ... ok
+test kernel_core::afs24::tests::locates_abanto_afs24_partition_in_nvme_gpt_buffer ... ok
+test kernel_core::allocator::tests::bump_cursor_allocates_aligned_and_enforces_bounds ... ok
+test kernel_core::allocator::tests::rejects_non_usable_or_misaligned_backing_regions ... ok
+test kernel_core::artifact::tests::validates_direct_gui_and_headless_os_mode_boundaries ... ok
+test kernel_core::diag::tests::writes_and_flushes_chronologically ... ok
+test kernel_core::domain::tests::enforces_capability_bounds_and_exclusive_display_lease ... ok
+test kernel_core::grants::tests::enforces_exclusive_flag_borrowed_grant_and_zero_copy_return ... ok
+test kernel_core::grants::tests::fastpath_doorbell_signals_spsc_rings_without_copy ... ok
+test kernel_core::ipc::tests::delivers_fifo_and_enforces_queue_saturation_policy ... ok
+test kernel_core::isolation_runtime::tests::proves_four_way_isolation_and_mode4_direct_gui_plus_aep8_without_os ... ok
+test kernel_core::isolation_runtime::tests::spawns_four_way_including_independent_os_domain_with_distinct_cr3_roots ... ok
+test kernel_core::memory::tests::accepts_adjacent_valid_regions_and_sums_correctly ... ok
+test kernel_core::paging::tests::enforces_wx_and_adm8_aep8_cr3_isolation ... ok
+test kernel_core::scheduler::tests::prioritizes_realtime_and_round_robins_equal_priority ... ok
+test kernel_core::memory::tests::rejects_overlap_overflow_zero_len_bad_kind_and_granule_mismatch ... ok
+test kernel_core::runtime::tests::enforces_strict_monotonic_init_sequence ... ok
+test kernel_core::security::tests::monotonic_attenuation_enforced ... ok
+test kernel_core::security::tests::pack_unpack_and_aba_generation_rejection ... ok
+test kernel_core::smp::tests::brings_up_secondary_cores_monotonically ... ok
+test kernel_core::syscall::tests::dispatches_kernel_info_clock_domain_and_power_syscalls ... ok
+test kernel_core::topology::tests::rejects_invalid_topology_cases ... ok
+test kernel_core::vfs_dispatch::tests::performs_zero_downtime_live_hotswap_and_rollback_for_abantofs ... ok
+test tests::legacy_validate_boot_descriptor_remains_compatible ... ok
+test kernel_core::topology::tests::validates_heterogeneous_multi_numa_topology ... ok
+test kernel_core::vfs_dispatch::tests::enforces_rights_and_overflow_checks_on_vfs_dispatch ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-kernel-abi/fb7787269ade101b/out/abanto_kernel_abi-fb7787269ade101b)
+running 4 tests
+test aep8::tests::validates_aep8_sandbox_round_trip_and_blocks_privilege_escalation ... ok
+test tests::capability_attenuation_monotonic ... ok
+test envelope8::tests::round_trips_all_five_canonical_32byte_envelopes ... ok
+test tests::artifact_header_validation_enforces_bounds_and_kind ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-os/749a041ac151a512/out/abanto_os-749a041ac151a512)
+running 8 tests
+test afs::tests::journals_mutations_and_locks_snapshot_immutable ... ok
+test apkg::tests::enforces_arch_bounds_and_headless_policy ... ok
+test apm::tests::performs_live_hot_swap_commit_and_safe_rollback ... ok
+test net::tests::opens_tracks_and_closes_transport_channels ... ok
+test apm::tests::auto_rolls_back_failing_abantofs_v25_and_commits_healthy_upgrade ... ok
+test fs_client::tests::routes_abanto_and_usb0_schemes_and_blocks_traversal ... ok
+test mesh::tests::validates_ab80_frames_and_tracks_peers ... ok
+test service::tests::registers_resolves_and_supervises_roles_headlessly ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-os-api/f6823d2236c535fd/out/abanto_os_api-f6823d2236c535fd)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/asutra-gui/be68693889ad1f1b/out/asutra_gui-be68693889ad1f1b)
+running 7 tests
+test apm_ui::tests::launches_live_aep_app_via_run_app_and_builds_glass_asbc_frame ... ok
+test asbc::tests::publishes_and_acquires_glass_frames_without_locks ... ok
+test compositor::tests::sorts_layers_back_to_front_and_tracks_damage ... ok
+test direct_mode4::tests::boots_mode4_direct_gui_and_runs_sandboxed_aep8_app_without_os ... ok
+test tests::direct_kernel_backend_runs_without_abanto_os ... ok
+test tests::os_adapter_detaches_cleanly_without_panic ... ok
+test surface::tests::creates_transforms_and_tracks_focus_without_os_dependency ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Error: Process completed with exit code 1.
+1s
+Run echo "=== Direct Cargo Failure Diagnostics ===" >&2
+=== Direct Cargo Failure Diagnostics ===
+rustc 1.103.0-nightly (86e1353db 2026-12-29)
+cargo 1.103.0-nightly (02e765c49 2026-12-25)
+--- Checking target spec: tools/build/targets/aarch64-abanto-none.json ---
+--- Checking target spec: tools/build/targets/riscv64-abanto-none.json ---
+--- Checking target spec: tools/build/targets/x86_64-abanto-none.json ---
+--- Running cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Running cargo test --workspace --lib ---
+    Finished `test` profile [optimized + partial debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/build/abanto-boot-manager/0dfdef7ab249b69b/out/abanto_boot_manager-0dfdef7ab249b69b)
+running 3 tests
+test tests::enforces_direct_gui_mode_framebuffer_and_os_free_flag ... ok
+test tests::builds_boot_plan_for_all_three_architectures ... ok
+test tests::rejects_unmasked_interrupts_or_non_akb8_kernel_envelope ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-cli/12394828fbe1dea5/out/abanto_cli-12394828fbe1dea5)
+running 1 test
+test command::tests::parses_original_grammar_and_enforces_cli_mode_gate ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-driver-api/d024704495052a92/out/abanto_driver_api-d024704495052a92)
+running 1 test
+test tests::fault_report_v2_preserves_full_64bit_ip ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-drivers/1541199af8c3612a/out/abanto_drivers-1541199af8c3612a)
+running 20 tests
+test adm8_modules::tests::all_six_hardware_drivers_are_isolated_ring3_adm8_modules ... ok
+test afs_ultima::tests::validates_full_10_subsystem_afs_ultima_and_hot_swap_v24_to_v25 ... ok
+test afs_ultima::tests::real_aead_seal_open_and_sha3_merkle_proof_integrate_with_afs_ultima ... ok
+test crypto::tests::fips202_sha3_256_nist_vectors ... ok
+test crypto::tests::rfc8439_chacha20_block_vector ... ok
+test crypto::tests::merkle_tree_build_verify_and_tamper_detection ... ok
+test crypto::tests::rfc8439_chacha20_poly1305_aead_vector_and_tamper_rejection ... ok
+test devices::gpu_adm::tests::validates_gop_scanout_and_virtio_gpu_command_ring ... ok
+test devices::input_adm::tests::aggregates_keyboard_mouse_and_touch_events_from_usb_ring ... ok
+test devices::net_virtio_adm::tests::enforces_dma_bounds_on_asutra_net_tx_rx_rings ... ok
+test devices::nvme_adm::tests::submits_4kn_dma_checked_io_and_polls_phase_tagged_completion ... ok
+test devices::usb_xhci_adm::tests::pushes_and_pops_hid_events_through_asutra_input_ring ... ok
+test crypto::tests::rfc8439_poly1305_vector ... ok
+test devices::audio_adm::tests::exchanges_flag_borrowed_pcm_windows_over_lock_free_spsc_without_memcpy ... ok
+test nvme_ipc::tests::builds_validated_zero_copy_ipc_request_to_nvme_driver ... ok
+test registry::tests::quarantines_on_dma_violation_heartbeat_timeout_and_recovers_via_rollback ... ok
+test registry::tests::validates_driver_and_quarantines_after_exhausting_restart_budget ... ok
+test rs512_480::tests::gf256_field_axioms_hold ... ok
+test rs512_480::tests::rs255_223_recovers_any_32_arbitrary_erasures_in_single_codeword ... ok
+test rs512_480::tests::rs512_480_recovers_32_lost_and_corrupt_shards_exactly ... ok
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-gui-api/08642b21594e7940/out/abanto_gui_api-08642b21594e7940)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-ipc-protocol/b214d0adde09ccfa/out/abanto_ipc_protocol-b214d0adde09ccfa)
+running 4 tests
+test tests::flag_borrowed_and_lock_free_spsc_index_work ... ok
+test tests::header_size_and_validation ... ok
+test tests::shared_window_granule_and_overflow_checks ... ok
+test tests::version_negotiation_matrix ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/abanto-kernel/dda2b2cbe552d736/out/abanto_kernel-dda2b2cbe552d736)
+running 48 tests
+test arch::aarch64::tests::encodes_arm64_ttbr0_and_vmsav8_wx_rules ... ok
+test arch::aarch64::tests::validates_gic_versions_and_intid_bounds ... ok
+test arch::aarch64::tests::encodes_tcr_el1_generic_timer_and_psci_cpu_on ... ok
+test arch::riscv64::tests::encodes_riscv64_satp_and_wx_pte_rules ... ok
+test arch::riscv64::tests::encodes_stvec_timer_deadline_and_sbi_hsm_start ... ok
+test arch::riscv64::tests::validates_plic_source_completion_bounds ... ok
+test arch::tests::all_three_architectures_registered_with_portable_baseline ... ok
+test arch::x86_64::tests::encodes_gdt_idt_timer_and_smp_init_sipi ... ok
+test arch::x86_64::tests::encodes_x86_cr3_and_wx_pte_rules ... ok
+test arch::x86_64::tests::validates_xapic_state_and_eoi_vector_bounds ... ok
+test boot::entry::tests::enforces_strict_three_binary_separation_and_mode4_os_free_boot ... ok
+test boot::tests::rejects_invalid_boot_handoffs ... ok
+test boot::tests::validates_all_three_arches_headless_and_gui ... ok
+test boot::bootstrap::tests::bootstraps_all_three_mandatory_architectures_to_core_ready ... ok
+test hal::bus::tests::matches_pci_and_devicetree_records_across_arches ... ok
+test hal::discovery::tests::acpi_mcfg_and_xhci_port_enumeration_work ... ok
+test hal::discovery::tests::fdt_scanner_extracts_virtio_mmio_device ... ok
+test hal::discovery::tests::pcie_ecam_config_address_and_class_classification ... ok
+test hal::dma::tests::enforces_dma_mmio_bounds_and_atomic_quarantine_revocation ... ok
+test hal::dma::tests::enforces_granule_alignment_overlap_and_reclaim ... ok
+test hal::tests::page_granule_alignment_rules ... ok
+test kernel_core::allocator::tests::alloc_feature_policy_is_strictly_disabled ... ok
+test kernel_core::afs24::tests::locates_abanto_afs24_partition_in_nvme_gpt_buffer ... ok
+test kernel_core::abanto_bin::tests::validates_adm8_and_aep8_with_mandatory_cr3_isolation ... ok
+test kernel_core::allocator::tests::bump_cursor_allocates_aligned_and_enforces_bounds ... ok
+test kernel_core::allocator::tests::rejects_non_usable_or_misaligned_backing_regions ... ok
+test kernel_core::diag::tests::writes_and_flushes_chronologically ... ok
+test kernel_core::artifact::tests::validates_direct_gui_and_headless_os_mode_boundaries ... ok
+test kernel_core::domain::tests::enforces_capability_bounds_and_exclusive_display_lease ... ok
+test kernel_core::grants::tests::fastpath_doorbell_signals_spsc_rings_without_copy ... ok
+test kernel_core::grants::tests::enforces_exclusive_flag_borrowed_grant_and_zero_copy_return ... ok
+test kernel_core::memory::tests::accepts_adjacent_valid_regions_and_sums_correctly ... ok
+test kernel_core::isolation_runtime::tests::proves_four_way_isolation_and_mode4_direct_gui_plus_aep8_without_os ... ok
+test kernel_core::isolation_runtime::tests::spawns_four_way_including_independent_os_domain_with_distinct_cr3_roots ... ok
+test kernel_core::memory::tests::rejects_overlap_overflow_zero_len_bad_kind_and_granule_mismatch ... ok
+test kernel_core::paging::tests::enforces_wx_and_adm8_aep8_cr3_isolation ... ok
+test kernel_core::runtime::tests::enforces_strict_monotonic_init_sequence ... ok
+test kernel_core::scheduler::tests::prioritizes_realtime_and_round_robins_equal_priority ... ok
+test kernel_core::security::tests::monotonic_attenuation_enforced ... ok
+test kernel_core::security::tests::pack_unpack_and_aba_generation_rejection ... ok
+test kernel_core::smp::tests::brings_up_secondary_cores_monotonically ... ok
+test kernel_core::topology::tests::rejects_invalid_topology_cases ... ok
+test kernel_core::syscall::tests::dispatches_kernel_info_clock_domain_and_power_syscalls ... ok
+test kernel_core::vfs_dispatch::tests::enforces_rights_and_overflow_checks_on_vfs_dispatch ... ok
+test kernel_core::topology::tests::validates_heterogeneous_multi_numa_topology ... ok
+test kernel_core::vfs_dispatch::tests::performs_zero_downtime_live_hotswap_and_rollback_for_abantofs ... ok
+test tests::legacy_validate_boot_descriptor_remains_compatible ... ok
+     Running unittests src/lib.rs (target/debug/build/abanto-kernel-abi/fb7787269ade101b/out/abanto_kernel_abi-fb7787269ade101b)
+     Running unittests src/lib.rs (target/debug/build/abanto-os/749a041ac151a512/out/abanto_os-749a041ac151a512)
+test kernel_core::ipc::tests::delivers_fifo_and_enforces_queue_saturation_policy ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 4 tests
+test aep8::tests::validates_aep8_sandbox_round_trip_and_blocks_privilege_escalation ... ok
+test envelope8::tests::round_trips_all_five_canonical_32byte_envelopes ... ok
+test tests::capability_attenuation_monotonic ... ok
+test tests::artifact_header_validation_enforces_bounds_and_kind ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 8 tests
+test afs::tests::journals_mutations_and_locks_snapshot_immutable ... ok
+test apkg::tests::enforces_arch_bounds_and_headless_policy ... ok
+test apm::tests::auto_rolls_back_failing_abantofs_v25_and_commits_healthy_upgrade ... ok
+test apm::tests::performs_live_hot_swap_commit_and_safe_rollback ... ok
+test mesh::tests::validates_ab80_frames_and_tracks_peers ... ok
+     Running unittests src/lib.rs (target/debug/build/abanto-os-api/f6823d2236c535fd/out/abanto_os_api-f6823d2236c535fd)
+test net::tests::opens_tracks_and_closes_transport_channels ... ok
+test service::tests::registers_resolves_and_supervises_roles_headlessly ... ok
+test fs_client::tests::routes_abanto_and_usb0_schemes_and_blocks_traversal ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/debug/build/asutra-gui/be68693889ad1f1b/out/asutra_gui-be68693889ad1f1b)
+running 7 tests
+test apm_ui::tests::launches_live_aep_app_via_run_app_and_builds_glass_asbc_frame ... ok
+test asbc::tests::publishes_and_acquires_glass_frames_without_locks ... ok
+test compositor::tests::sorts_layers_back_to_front_and_tracks_damage ... ok
+test direct_mode4::tests::boots_mode4_direct_gui_and_runs_sandboxed_aep8_app_without_os ... ok
+test surface::tests::creates_transforms_and_tracks_focus_without_os_dependency ... ok
+test tests::direct_kernel_backend_runs_without_abanto_os ... ok
+test tests::os_adapter_detaches_cleanly_without_panic ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+0s
+0s
+1s
+Run actions/upload-artifact@v4
+(node:4373) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:4373) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 5706
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 912d0c3ac5d0ef3d5953cf6ad93e77bd733b58305228f48981b61972f77234ff
+Finalizing artifact upload
+Artifact abanto-universal-ci-artifacts.zip successfully finalized. Artifact ID 18282953284
+Artifact abanto-universal-ci-artifacts has been successfully uploaded! Final size is 5706 bytes. Artifact ID is 18282953284
+Artifact download URL: https://github.com/abantoworld/abanto-kernel-v9/actions/runs/52854207144/artifacts/18282953284
+0s
+0s
+0s
+Post job cleanup.
+/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/b47d8203-fce7-4662-9e75-753149aaca57' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+/usr/bin/git config --global --add safe.directory /home/runner/work/abanto-kernel-v9/abanto-kernel-v9
+/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
