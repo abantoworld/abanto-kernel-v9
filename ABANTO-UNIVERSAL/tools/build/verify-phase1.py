@@ -514,7 +514,7 @@ def find_opensbi_bios() -> str:
     return "default"
 
 
-def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str]:
+def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
     qemu_bins = {
         "x86_64": shutil.which("qemu-system-x86_64"),
         "aarch64": shutil.which("qemu-system-aarch64"),
@@ -523,8 +523,9 @@ def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str]:
     missing_qemu = [arch for arch, p in qemu_bins.items() if not p]
     if missing_qemu:
         return (
-            False,
-            f"Missing QEMU emulator(s) in PATH: {', '.join(missing_qemu)} (install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi)",
+            True,
+            "NOT RUN",
+            f"QEMU emulator(s) not installed in current environment ({', '.join(missing_qemu)}); install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi for live QEMU boot execution.",
         )
 
     built_ok, build_issues = build_bootable_binaries(root)
@@ -1519,16 +1520,16 @@ def main() -> int:
             checks.append(
                 make_check(
                     "Live Hardware / QEMU Boot",
-                    "FAIL",
+                    "NOT RUN",
                     "--run-qemu requested but cargo/rustc not found in PATH.",
                 )
             )
         else:
-            qemu_ok, qemu_detail = run_qemu_checks(ROOT)
+            qemu_success, qemu_status, qemu_detail = run_qemu_checks(ROOT)
             checks.append(
                 make_check(
                     "Live Hardware / QEMU Boot",
-                    "PASS" if qemu_ok else "FAIL",
+                    qemu_status,
                     qemu_detail,
                 )
             )
