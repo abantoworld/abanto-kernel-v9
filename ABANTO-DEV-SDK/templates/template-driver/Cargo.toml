@@ -1,0 +1,8 @@
+[package]
+name = "template-driver"
+version = "0.1.0"
+edition = "2021"
+description = "Starter #![no_std] isolated driver template for ABANTO-DEV-SDK"
+
+[dependencies]
+auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }

@@ -1,0 +1,50 @@
+# ABANTO Developer SDK v1.0 (ABANTO-DEV-SDK)
+# Independent Rust workspace consuming ONLY versioned ABANTO-UNIVERSAL contracts.
+# Zero dependency on private kernel, OS, GUI, or CLI internals.
+
+[workspace]
+resolver = "2"
+members = [
+    # Independent #![no_std] SDK libraries
+    "sdk/auk-core-sdk",
+    "sdk/auk-app-sdk",
+    "sdk/auk-gui-sdk",
+    "sdk/auk-driver-sdk",
+
+    # Host developer CLI tool (std allowed strictly here, never inside sdk/*)
+    "cli/abanto-dev",
+
+    # Reference #![no_std] examples
+    "examples/hello-world",
+    "examples/hello-gui",
+    "examples/sample-driver",
+
+    # ABI & contract compatibility test crate
+    "tests/compat-suite",
+]
+
+# Templates are intentionally excluded from workspace members so developers can
+# copy them into standalone projects via `abanto-dev new`.
+exclude = [
+    "templates/template-app",
+    "templates/template-gui-app",
+    "templates/template-driver",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.81"
+license = "Apache-2.0 OR MIT"
+authors = ["ABANTO Universal Kernel Engineering"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"
+undocumented_unsafe_blocks = "deny"

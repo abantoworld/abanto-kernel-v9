@@ -1,4 +1,5 @@
-export type WorkspaceTab = 'overview' | 'explorer' | 'contracts' | 'verification';
+export type WorkspaceTab = 'overview' | 'sdk' | 'explorer' | 'contracts' | 'verification';
+export type RepoId = 'universal' | 'sdk';
 
 export interface RepoEntry {
   path: string;
@@ -10,6 +11,7 @@ export interface RepoEntry {
 }
 
 export interface RepoTreeResponse {
+  repoId: RepoId;
   root: string;
   totalFiles: number;
   totalDirs: number;
@@ -18,6 +20,7 @@ export interface RepoTreeResponse {
 }
 
 export interface RepoFileResponse {
+  repoId: RepoId;
   path: string;
   size: number;
   sha256: string;
@@ -32,6 +35,7 @@ export interface VerifyCheck {
 }
 
 export interface VerifyResponse {
+  repoId: RepoId;
   root: string;
   static_passed: boolean;
   checks: VerifyCheck[];

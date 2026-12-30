@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, Download, FileCode, Folder, Search } from 'lucide-react';
-import type { RepoFileResponse, RepoTreeResponse } from '../types';
+import type { RepoFileResponse, RepoId, RepoTreeResponse } from '../types';
 
 interface ExplorerTabProps {
+  activeRepo: RepoId;
+  onChangeRepo: (repo: RepoId) => void;
   tree: RepoTreeResponse | null;
   selectedPath: string;
   fileData: RepoFileResponse | null;
@@ -13,7 +15,7 @@ interface ExplorerTabProps {
 const STATUS_LABEL: Record<string, string> = {
   authored: 'Contract / Source',
   skeleton: 'Skeleton (Not Implemented)',
-  config: 'Workspace / Target Config',
+  config: 'Config / Script',
   doc: 'Documentation',
 };
 
@@ -23,6 +25,8 @@ function formatBytes(bytes: number): string {
 }
 
 export function ExplorerTab({
+  activeRepo,
+  onChangeRepo,
   tree,
   selectedPath,
   fileData,
@@ -66,24 +70,48 @@ export function ExplorerTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter repository files..."
-            aria-label="Filter repository files"
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-          />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-md">
+            {(
+              [
+                ['universal', 'ABANTO-UNIVERSAL'],
+                ['sdk', 'ABANTO-DEV-SDK'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onChangeRepo(id)}
+                className={`px-3 py-1.5 text-xs font-mono font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                  activeRepo === id
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-64 sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter repository files..."
+              aria-label="Filter repository files"
+              className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-md overflow-x-auto">
           {(
             [
               ['all', 'All Files'],
-              ['authored', 'Contracts'],
+              ['authored', 'Source'],
               ['skeleton', 'Skeletons'],
               ['config', 'Configs'],
               ['doc', 'Docs'],
@@ -108,9 +136,9 @@ export function ExplorerTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-lg overflow-hidden min-h-[600px]">
         <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col max-h-[680px]">
           <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600">
-            <span className="font-medium inline-flex items-center gap-1.5">
+            <span className="font-mono font-medium inline-flex items-center gap-1.5">
               <Folder className="w-3.5 h-3.5 text-slate-500" />
-              ABANTO-UNIVERSAL
+              {activeRepo === 'sdk' ? 'ABANTO-DEV-SDK' : 'ABANTO-UNIVERSAL'}
             </span>
             <span className="font-mono tabular-nums">{visibleFiles.length} files</span>
           </div>

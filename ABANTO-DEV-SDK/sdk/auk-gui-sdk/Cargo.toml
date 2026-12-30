@@ -1,0 +1,15 @@
+[package]
+name = "auk-gui-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ASUTRA-GUI #![no_std] SDK using auk-gui-api and auk-ipc-protocol contracts only"
+
+[dependencies]
+auk-core-sdk = { path = "../auk-core-sdk" }
+auk-gui-api = { path = "../../../ABANTO-UNIVERSAL/contracts/gui-api" }
+
+[lints]
+workspace = true

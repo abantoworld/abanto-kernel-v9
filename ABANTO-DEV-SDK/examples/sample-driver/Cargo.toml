@@ -1,0 +1,15 @@
+[package]
+name = "example-sample-driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Reference #![no_std] isolated keyboard HID driver sample using auk-driver-sdk"
+
+[dependencies]
+auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
+auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }
+
+[lints]
+workspace = true

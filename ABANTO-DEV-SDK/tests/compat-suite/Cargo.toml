@@ -1,0 +1,20 @@
+[package]
+name = "auk-sdk-compat-suite"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Contract version, binary layout, and cross-SDK compatibility tests for ABANTO-DEV-SDK"
+
+[dependencies]
+auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
+auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
+auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
+auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }
+example-hello-world = { path = "../../examples/hello-world" }
+example-hello-gui = { path = "../../examples/hello-gui" }
+example-sample-driver = { path = "../../examples/sample-driver" }
+
+[lints]
+workspace = true

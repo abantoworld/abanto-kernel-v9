@@ -1,0 +1,8 @@
+[package]
+name = "template-app"
+version = "0.1.0"
+edition = "2021"
+description = "Starter #![no_std] headless application template for ABANTO-DEV-SDK"
+
+[dependencies]
+auk-app-sdk = { path = "../../sdk/auk-app-sdk" }

@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { REAL_PC_COMMANDS } from '../data/architecture';
-import type { VerifyResponse } from '../types';
+import type { RepoId, VerifyResponse } from '../types';
 
 interface VerificationTabProps {
-  verification: VerifyResponse | null;
+  universalVerification: VerifyResponse | null;
+  sdkVerification: VerifyResponse | null;
   verifying: boolean;
-  onRunVerify: () => void;
+  onRunVerify: (repo?: RepoId) => void;
 }
 
 export function VerificationTab({
-  verification,
+  universalVerification,
+  sdkVerification,
   verifying,
   onRunVerify,
 }: VerificationTabProps) {
@@ -34,31 +36,13 @@ export function VerificationTab({
     return 'NOT RUN';
   };
 
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="max-w-2xl">
-          <h2 className="text-xl font-semibold text-slate-900">
-            Static Audit & Host Toolchain Detection
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Executes <code className="font-mono text-xs bg-slate-200/70 px-1 py-0.5 rounded">tools/build/verify-phase1.py</code> live
-            against the real repository on disk. Compilation and QEMU tests are never fabricated.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onRunVerify}
-          disabled={verifying}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
-        >
-          <RefreshCw className={`w-4 h-4 ${verifying ? 'animate-spin' : ''}`} />
-          {verifying ? 'Running Audit...' : 'Re-run Static Audit'}
-        </button>
+  const renderAuditTable = (title: string, scriptLabel: string, data: VerifyResponse | null) => (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <span className="font-mono text-xs text-slate-500">{scriptLabel}</span>
       </div>
-
-      <section className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-left border-collapse text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
@@ -68,14 +52,14 @@ export function VerificationTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {!verification ? (
+            {!data ? (
               <tr>
                 <td colSpan={3} className="py-6 px-4 text-xs text-slate-500 text-center">
                   Loading live verification output...
                 </td>
               </tr>
             ) : (
-              verification.checks.map((check) => (
+              data.checks.map((check) => (
                 <tr key={check.id} className="hover:bg-slate-50">
                   <td className={`py-3 px-4 font-mono text-xs font-semibold whitespace-nowrap ${statusTone(check.status)}`}>
                     {statusText(check.status)}
@@ -89,7 +73,37 @@ export function VerificationTab({
             )}
           </tbody>
         </table>
-      </section>
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="max-w-2xl">
+          <h2 className="text-xl font-semibold text-slate-900">
+            Static Audits & Host Toolchain Detection
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Runs both repository auditors live on disk. Rust compilation and QEMU boot tests are
+            reported honestly as <code className="font-mono text-xs bg-slate-200/70 px-1 py-0.5 rounded">NOT RUN</code> when
+            the toolchain is absent.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onRunVerify()}
+          disabled={verifying}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+        >
+          <RefreshCw className={`w-4 h-4 ${verifying ? 'animate-spin' : ''}`} />
+          {verifying ? 'Running Audits...' : 'Re-run All Audits'}
+        </button>
+      </div>
+
+      {renderAuditTable('ABANTO-DEV-SDK v1.0', 'ABANTO-DEV-SDK/tools/verify-sdk.py', sdkVerification)}
+      {renderAuditTable('ABANTO-UNIVERSAL v9.0 (Phase 1)', 'ABANTO-UNIVERSAL/tools/build/verify-phase1.py', universalVerification)}
 
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -97,19 +111,21 @@ export function VerificationTab({
             Detected Container Toolchain
           </div>
           <dl className="divide-y divide-slate-100 text-xs">
-            {verification &&
-              Object.entries(verification.toolchain).map(([tool, resolvedPath]) => (
-                <div key={tool} className="px-4 py-2.5 flex items-center justify-between gap-4">
-                  <dt className="font-mono font-medium text-slate-800">{tool}</dt>
-                  <dd
-                    className={`font-mono truncate ${
-                      resolvedPath ? 'text-emerald-700' : 'text-amber-700'
-                    }`}
-                  >
-                    {resolvedPath || 'Not Installed'}
-                  </dd>
-                </div>
-              ))}
+            {(sdkVerification || universalVerification) &&
+              Object.entries((sdkVerification || universalVerification)!.toolchain).map(
+                ([tool, resolvedPath]) => (
+                  <div key={tool} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                    <dt className="font-mono font-medium text-slate-800">{tool}</dt>
+                    <dd
+                      className={`font-mono truncate ${
+                        resolvedPath ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {resolvedPath || 'Not Installed'}
+                    </dd>
+                  </div>
+                ),
+              )}
           </dl>
         </div>
 

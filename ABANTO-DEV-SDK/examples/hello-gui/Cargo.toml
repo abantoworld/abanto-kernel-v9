@@ -1,0 +1,15 @@
+[package]
+name = "example-hello-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Reference #![no_std] ASUTRA-GUI application example using auk-gui-sdk"
+
+[dependencies]
+auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
+auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
+
+[lints]
+workspace = true

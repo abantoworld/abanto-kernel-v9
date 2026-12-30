@@ -10,7 +10,12 @@ const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const REPO_ROOT = path.resolve(__dirname, 'ABANTO-UNIVERSAL');
+const REPOS = {
+  universal: { name: 'ABANTO-UNIVERSAL', dir: path.resolve(__dirname, 'ABANTO-UNIVERSAL'), audit: 'tools/build/verify-phase1.py' },
+  sdk: { name: 'ABANTO-DEV-SDK', dir: path.resolve(__dirname, 'ABANTO-DEV-SDK'), audit: 'tools/verify-sdk.py' },
+} as const;
+
+type RepoId = keyof typeof REPOS;
 const PORT = Number(process.env.PORT) || 3000;
 
 interface RepoEntry {
@@ -22,10 +27,21 @@ interface RepoEntry {
   phaseStatus?: 'authored' | 'skeleton' | 'config' | 'doc' | 'empty';
 }
 
+function parseRepoId(raw: unknown): RepoId {
+  return raw === 'sdk' ? 'sdk' : 'universal';
+}
+
 function classifyFile(relPath: string, content: string): RepoEntry['phaseStatus'] {
   if (relPath.endsWith('.gitkeep')) return 'empty';
   if (relPath.endsWith('.md')) return 'doc';
-  if (relPath.endsWith('Cargo.toml') || relPath.endsWith('.toml') || relPath.endsWith('.json') || relPath.endsWith('.ld')) {
+  if (
+    relPath.endsWith('Cargo.toml') ||
+    relPath.endsWith('.toml') ||
+    relPath.endsWith('.json') ||
+    relPath.endsWith('.ld') ||
+    relPath.endsWith('.sh') ||
+    relPath.endsWith('.py')
+  ) {
     return 'config';
   }
   if (content.includes('NOT IMPLEMENTED')) return 'skeleton';
@@ -43,6 +59,7 @@ function walkRepo(dir: string, relBase = ''): RepoEntry[] {
   });
 
   for (const item of items) {
+    if (item.name === '__pycache__' || item.name === 'target') continue;
     const abs = path.join(dir, item.name);
     const rel = relBase ? `${relBase}/${item.name}` : item.name;
     if (item.isDirectory()) {
@@ -66,24 +83,47 @@ function walkRepo(dir: string, relBase = ''): RepoEntry[] {
   return entries;
 }
 
-function resolveSafePath(relPath: string): string | null {
+function resolveSafePath(repoDir: string, relPath: string): string | null {
   if (!relPath || relPath.includes('\0') || path.isAbsolute(relPath)) return null;
-  const resolved = path.resolve(REPO_ROOT, relPath);
-  if (!resolved.startsWith(REPO_ROOT + path.sep)) return null;
+  const resolved = path.resolve(repoDir, relPath);
+  if (!resolved.startsWith(repoDir + path.sep)) return null;
   return resolved;
+}
+
+function sendTarArchive(res: express.Response, filename: string, folders: string[]) {
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  const args = ['-czf', '-', '--exclude=__pycache__', '-C', __dirname, ...folders];
+  const child = execFile('/usr/bin/tar', args, { maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
+    if (err) {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Failed to create archive' });
+      } else {
+        res.end();
+      }
+      return;
+    }
+    res.end(stdout);
+  });
+  child.on('error', () => {
+    if (!res.headersSent) res.status(500).json({ error: 'Archive command unavailable' });
+  });
 }
 
 async function start() {
   const app = express();
 
-  app.get('/api/repo/tree', (_req, res) => {
+  app.get('/api/repo/tree', (req, res) => {
     try {
-      const entries = walkRepo(REPO_ROOT);
+      const repoId = parseRepoId(req.query.repo);
+      const repo = REPOS[repoId];
+      const entries = walkRepo(repo.dir);
       const files = entries.filter((e) => e.kind === 'file');
       const dirs = entries.filter((e) => e.kind === 'dir');
       const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
       res.json({
-        root: 'ABANTO-UNIVERSAL',
+        repoId,
+        root: repo.name,
         totalFiles: files.length,
         totalDirs: dirs.length,
         totalBytes,
@@ -95,8 +135,10 @@ async function start() {
   });
 
   app.get('/api/repo/file', (req, res) => {
+    const repoId = parseRepoId(req.query.repo);
+    const repo = REPOS[repoId];
     const rawPath = typeof req.query.path === 'string' ? req.query.path : '';
-    const resolved = resolveSafePath(rawPath);
+    const resolved = resolveSafePath(repo.dir, rawPath);
     if (!resolved || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
       res.status(404).json({ error: 'File not found' });
       return;
@@ -104,6 +146,7 @@ async function start() {
     const buf = fs.readFileSync(resolved);
     const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
     res.json({
+      repoId,
       path: rawPath,
       size: buf.byteLength,
       sha256,
@@ -111,16 +154,18 @@ async function start() {
     });
   });
 
-  app.get('/api/repo/verify', async (_req, res) => {
-    const scriptPath = path.join(REPO_ROOT, 'tools', 'build', 'verify-phase1.py');
+  app.get('/api/repo/verify', async (req, res) => {
+    const repoId = parseRepoId(req.query.repo);
+    const repo = REPOS[repoId];
+    const scriptPath = path.join(repo.dir, repo.audit);
     try {
       const { stdout } = await execFileAsync('python3', [scriptPath, '--json'], { timeout: 10_000 });
-      res.json(JSON.parse(stdout));
+      res.json({ repoId, ...JSON.parse(stdout) });
     } catch (err: unknown) {
       const execErr = err as { stdout?: string; message?: string };
       if (execErr.stdout) {
         try {
-          res.json(JSON.parse(execErr.stdout));
+          res.json({ repoId, ...JSON.parse(execErr.stdout) });
           return;
         } catch {
           // Fall through to error JSON.
@@ -130,29 +175,17 @@ async function start() {
     }
   });
 
-  app.get('/api/repo/download', (_req, res) => {
-    res.setHeader('Content-Type', 'application/gzip');
-    res.setHeader('Content-Disposition', 'attachment; filename="abanto-universal-v9-phase1.tar.gz"');
-    const tarPath = '/usr/bin/tar';
-    const child = execFile(
-      tarPath,
-      ['-czf', '-', '-C', __dirname, 'ABANTO-UNIVERSAL'],
-      { maxBuffer: 64 * 1024 * 1024, encoding: 'buffer' },
-      (err, stdout) => {
-        if (err) {
-          if (!res.headersSent) {
-            res.status(500).json({ error: 'Failed to create archive' });
-          } else {
-            res.end();
-          }
-          return;
-        }
-        res.end(stdout);
-      },
-    );
-    child.on('error', () => {
-      if (!res.headersSent) res.status(500).json({ error: 'Archive command unavailable' });
-    });
+  app.get('/api/repo/download', (req, res) => {
+    const repoId = parseRepoId(req.query.repo);
+    const filename =
+      repoId === 'sdk'
+        ? 'abanto-dev-sdk-v1.0.tar.gz'
+        : 'abanto-universal-v9-phase1.tar.gz';
+    sendTarArchive(res, filename, [REPOS[repoId].name]);
+  });
+
+  app.get('/api/repo/download-bundle', (_req, res) => {
+    sendTarArchive(res, 'abanto-v9-and-dev-sdk-v1.0.tar.gz', ['ABANTO-UNIVERSAL', 'ABANTO-DEV-SDK']);
   });
 
   if (process.env.NODE_ENV === 'production') {
@@ -171,7 +204,7 @@ async function start() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ABANTO Universal workbench listening on http://localhost:${PORT}`);
+    console.log(`ABANTO workbench listening on http://localhost:${PORT}`);
   });
 }
 

@@ -1,0 +1,15 @@
+[package]
+name = "example-hello-world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Reference #![no_std] Hello World console application using auk-app-sdk"
+
+[dependencies]
+auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
+auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
+
+[lints]
+workspace = true

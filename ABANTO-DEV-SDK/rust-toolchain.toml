@@ -1,0 +1,9 @@
+# ABANTO Developer SDK v1.0 — Pinned Rust Toolchain
+# Use stable or nightly for host tests and `abanto-dev` CLI.
+# Use nightly with `rust-src` when cross-checking `#![no_std]` SDK crates against
+# bare-metal targets in `../ABANTO-UNIVERSAL/tools/build/targets/`.
+
+[toolchain]
+channel = "nightly"
+components = ["rust-src", "llvm-tools-preview", "rustfmt", "clippy"]
+profile = "minimal"

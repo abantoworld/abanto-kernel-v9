@@ -1,0 +1,41 @@
+# ABANTO Developer SDK v1.0 (`ABANTO-DEV-SDK`)
+
+Independent Rust developer toolkit for building headless applications, `ASUTRA-GUI` apps, and isolated drivers against **versioned `ABANTO-UNIVERSAL` v9.0 contracts only**.
+
+## Strict Independence Guarantees
+
+- Separate repository and Cargo workspace from `ABANTO-UNIVERSAL`.
+- **Zero dependency** on `abanto-kernel`, `abanto-os`, `asutra-gui`, or `abanto-cli` internals.
+- Every SDK crate, example, template, and compatibility test declares `#![no_std]` with zero `std::` references.
+- Host developer CLI (`cli/abanto-dev`) uses `std` strictly for workstation tasks and is never linked into OS/kernel binaries.
+- Zero operating-system kernel code copied from Windows, Linux, macOS, BSD, or POSIX.
+
+## Repository Contents
+
+- `sdk/auk-core-sdk` — `#![no_std]` IPC envelope builder, version negotiation, capability attenuation, syscall frame builder, `AukTransport` trait
+- `sdk/auk-app-sdk` — `#![no_std]` headless application lifecycle, `APKG` package header builder, service registration messages
+- `sdk/auk-gui-sdk` — `#![no_std]` `ASUTRA-GUI` surface descriptor builder, fixed-point 16.16 transforms, BGRA software rectangle renderer, commit IPC messages
+- `sdk/auk-driver-sdk` — `#![no_std]` driver manifest builder, DMA window validator, fault report helper, `AukDriver` lifecycle trait
+- `cli/abanto-dev` — host CLI (`version`, `abi-info`, `doctor`, `new`, `check-manifest`)
+- `examples/` — `hello-world`, `hello-gui`, `sample-driver` (all `#![no_std]`)
+- `templates/` — `template-app`, `template-gui-app`, `template-driver`
+- `tests/compat-suite` — compile-time ABI layout & contract version lock suite
+- `tools/` — `verify-sdk.py` (static audit) and `test-on-pc.sh` (real-PC build/test runner)
+
+## Honest Verification Status
+
+| Check | Status |
+| --- | --- |
+| Static structure, `#![no_std]`, zero internals, contract link resolution | **PASS** (verified by `python3 tools/verify-sdk.py`) |
+| `cargo test --workspace` & `cargo check` for bare-metal targets | **NOT RUN** (`rustc` / `cargo` are not installed in this container) |
+| Live bare-metal execution on `ABANTO-KERNEL` / `ABANTO-OS` / `ASUTRA-GUI` | **NOT IMPLEMENTED** (runtime phases 2, 3, 4, and 6 are still pending) |
+
+## Quickstart on Your PC
+
+Extract `ABANTO-UNIVERSAL/` and `ABANTO-DEV-SDK/` into the same parent folder, then run:
+
+```bash
+cd ABANTO-DEV-SDK
+chmod +x tools/test-on-pc.sh
+./tools/test-on-pc.sh
+```
