@@ -1,4 +1,4 @@
-# ABANTO UNIVERSAL KERNEL V9.0 (AUK)
+# ABANTO KERNEL V9.0 (AUK)
 
 **Status:** Phase 1 — Project Foundation (Directory Layout, Workspace Config, Original `#![no_std]` Contracts)  
 **Target Platform:** Real bare-metal PC hardware (`x86_64`, `AArch64`, `RISC-V 64`). This repository is **not** a web application.
