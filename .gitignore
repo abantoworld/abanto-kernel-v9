@@ -7,8 +7,10 @@ coverage/
 .env*
 !.env.example
 
-# Rust / Cargo build outputs
+# Rust / Cargo build outputs (never ignore custom bare-metal target specs in targets/)
 target/
+!ABANTO-UNIVERSAL/tools/build/targets/
+!ABANTO-UNIVERSAL/tools/build/targets/*.json
 
 # Python cache artifacts
 __pycache__/
