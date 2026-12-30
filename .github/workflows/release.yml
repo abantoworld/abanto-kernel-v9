@@ -50,6 +50,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
           components: rust-src, llvm-tools-preview, clippy
+          targets: x86_64-unknown-none,aarch64-unknown-none,riscv64gc-unknown-none-elf
 
       - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
         run: |
@@ -86,7 +87,7 @@ jobs:
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-universal-${TAG}.tar.gz" ABANTO-UNIVERSAL
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-dev-sdk-${TAG}.tar.gz" ABANTO-DEV-SDK
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-kernel-monorepo-${TAG}.tar.gz" ABANTO-UNIVERSAL ABANTO-DEV-SDK
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+          (cd dist && rm -f SHA256SUMS.txt && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt ./SHA256SUMS.txt)
           ls -lh dist
 
       - name: Upload workflow artifacts
