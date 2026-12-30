@@ -17,7 +17,7 @@ for spec in \
 done
 
 echo "==> Running ABANTO-KERNEL v9.0 static, Cargo & 3-Arch QEMU verification..."
-if ! python3 tools/build/verify-phase1.py --run-cargo --run-qemu; then
+if ! python3 -u tools/build/verify-phase1.py --run-cargo --run-qemu; then
   echo "ERROR: verify-phase1.py --run-cargo --run-qemu failed. Running direct Cargo diagnostics..." >&2
   echo "--- Direct diagnostic: cargo check-contracts-x86 ---" >&2
   cargo check-contracts-x86 >&2 || true

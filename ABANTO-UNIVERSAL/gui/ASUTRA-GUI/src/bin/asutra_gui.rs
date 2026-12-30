@@ -42,15 +42,18 @@ const AUI8_ENV_BYTES: [u8; 32] = {
     ]
 };
 
+#[repr(C, align(8))]
+struct Aui8Aligned([u8; 32]);
+
 #[no_mangle]
 #[link_section = ".abanto.env8"]
-static ASUTRA_GUI_ENV8: [u8; 32] = AUI8_ENV_BYTES;
+static ASUTRA_GUI_ENV8: Aui8Aligned = Aui8Aligned(AUI8_ENV_BYTES);
 
 #[cfg(target_os = "none")]
 #[no_mangle]
 extern "C" fn _start() -> ! {
     // SAFETY: Static immutable byte array resides in `.abanto.env8` for image lifetime.
-    let marker = unsafe { core::ptr::read_volatile(&ASUTRA_GUI_ENV8[0]) };
+    let marker = unsafe { core::ptr::read_volatile(&ASUTRA_GUI_ENV8.0[0]) };
     let mode = AsutraBackendMode::DirectKernel;
     let _ = (marker, mode);
     loop {

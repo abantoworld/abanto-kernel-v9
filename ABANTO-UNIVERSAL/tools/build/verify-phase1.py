@@ -230,7 +230,7 @@ def extract_error_blocks(diag_text: str, max_lines: int = 120) -> list[str]:
     return blocks
 
 
-def run_cargo_checks(root: Path = ROOT) -> list[str]:
+def run_cargo_checks(root: Path = ROOT, verbose: bool = False) -> list[str]:
     cmds = [
         ["cargo", "test", "--workspace"],
         ["cargo", "check-contracts-x86"],
@@ -254,9 +254,11 @@ def run_cargo_checks(root: Path = ROOT) -> list[str]:
     ]
     failed_cmds: list[str] = []
     for cmd in cmds:
+        cmd_str = " ".join(cmd)
+        if verbose:
+            print(f"  [cargo] {cmd_str} ...", flush=True)
         proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
         if proc.returncode != 0:
-            cmd_str = " ".join(cmd)
             failed_cmds.append(f"{cmd_str} (exit {proc.returncode})")
             raw_err = (proc.stderr or "").strip()
             raw_out = (proc.stdout or "").strip()
@@ -292,7 +294,11 @@ ARCH_BOOT_SPECS = [
 ]
 
 
-def _run_checked_step(cmd: list[str], cwd: Path, label: str) -> str | None:
+def _run_checked_step(
+    cmd: list[str], cwd: Path, label: str, verbose: bool = False
+) -> str | None:
+    if verbose:
+        print(f"  [build] {label} ...", flush=True)
     proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if proc.returncode == 0:
         return None
@@ -300,16 +306,16 @@ def _run_checked_step(cmd: list[str], cwd: Path, label: str) -> str | None:
     raw_out = (proc.stdout or "").strip()
     diag_text = raw_err if raw_err else raw_out
     err_blocks = extract_error_blocks(diag_text) if diag_text else []
-    print(f"\n--- [BOOT BUILD FAIL] {label} (exit {proc.returncode}) ---", file=sys.stderr)
+    print(f"\n--- [BOOT BUILD FAIL] {label} (exit {proc.returncode}) ---", file=sys.stderr, flush=True)
     if err_blocks:
         for line in err_blocks:
-            print(line, file=sys.stderr)
+            print(line, file=sys.stderr, flush=True)
     for line in (diag_text.splitlines()[-40:] if diag_text else ["<no output>"]):
-        print(line, file=sys.stderr)
+        print(line, file=sys.stderr, flush=True)
     return f"{label} (exit {proc.returncode})"
 
 
-def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
+def build_bootable_binaries(root: Path = ROOT, verbose: bool = False) -> tuple[bool, list[str]]:
     sdk_root = root.parent / "ABANTO-DEV-SDK"
     boot_root = root / "target" / "abanto-boot"
     issues: list[str] = []
@@ -346,6 +352,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
             ],
             root,
             f"abanto-kernel --lib ({arch_name}, -D warnings)",
+            verbose=verbose,
         )
         if klib_err:
             issues.append(klib_err)
@@ -380,6 +387,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
             ],
             root,
             f"link abanto-kernel.akb ({arch_name})",
+            verbose=verbose,
         )
         if akb_err:
             issues.append(akb_err)
@@ -416,6 +424,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
             ],
             root,
             f"link abanto-os.aos ({arch_name})",
+            verbose=verbose,
         )
         if aos_err:
             issues.append(aos_err)
@@ -453,6 +462,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
             ],
             root,
             f"link asutra-gui.aui ({arch_name})",
+            verbose=verbose,
         )
         if aui_err:
             issues.append(aui_err)
@@ -490,6 +500,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
                 ],
                 sdk_root,
                 f"link hello-world.aep ({arch_name})",
+                verbose=verbose,
             )
             if aep_err:
                 issues.append(aep_err)
@@ -517,6 +528,7 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
                 ],
                 root,
                 "pack Polyglot FATK+FATM abanto-kernel.akb & dist/abanto-universal.img",
+                verbose=verbose,
             )
             if pack_err:
                 issues.append(pack_err)
@@ -538,7 +550,7 @@ def find_opensbi_bios() -> str:
     return "default"
 
 
-def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
+def run_qemu_checks(root: Path = ROOT, verbose: bool = False) -> tuple[bool, str, str]:
     qemu_bins = {
         "x86_64": shutil.which("qemu-system-x86_64"),
         "aarch64": shutil.which("qemu-system-aarch64"),
@@ -552,7 +564,7 @@ def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
             f"QEMU emulator(s) not installed in current environment ({', '.join(missing_qemu)}); install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi for live QEMU boot execution.",
         )
 
-    built_ok, build_issues = build_bootable_binaries(root)
+    built_ok, build_issues = build_bootable_binaries(root, verbose=verbose)
     if not built_ok:
         return False, "FAIL", "Bootable ELF link failed: " + "; ".join(build_issues)
 
@@ -643,6 +655,8 @@ def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
 
     failures: list[str] = []
     for arch_name, cmd, ok_codes in qemu_runs:
+        if verbose:
+            print(f"  [qemu] booting {arch_name} ...", flush=True)
         log_path = serial_dir / f"{arch_name}.log"
         try:
             proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=30)
@@ -1508,8 +1522,9 @@ def main() -> int:
         )
 
     cargo = shutil.which("cargo")
+    verbose = not args.json
     if args.run_cargo and cargo:
-        failed_cmds = run_cargo_checks(ROOT)
+        failed_cmds = run_cargo_checks(ROOT, verbose=verbose)
         if not failed_cmds:
             checks.append(
                 make_check(
@@ -1550,7 +1565,7 @@ def main() -> int:
                 )
             )
         else:
-            qemu_success, qemu_status, qemu_detail = run_qemu_checks(ROOT)
+            qemu_success, qemu_status, qemu_detail = run_qemu_checks(ROOT, verbose=verbose)
             checks.append(
                 make_check(
                     "Live Hardware / QEMU Boot",

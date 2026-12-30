@@ -28,15 +28,18 @@ const AOS8_ENV_BYTES: [u8; 32] = {
     ]
 };
 
+#[repr(C, align(8))]
+struct Aos8Aligned([u8; 32]);
+
 #[no_mangle]
 #[link_section = ".abanto.env8"]
-static ABANTO_OS_ENV8: [u8; 32] = AOS8_ENV_BYTES;
+static ABANTO_OS_ENV8: Aos8Aligned = Aos8Aligned(AOS8_ENV_BYTES);
 
 #[cfg(target_os = "none")]
 #[no_mangle]
 extern "C" fn _start() -> ! {
     // SAFETY: Static immutable byte array resides in `.abanto.env8` for image lifetime.
-    let marker = unsafe { core::ptr::read_volatile(&ABANTO_OS_ENV8[0]) };
+    let marker = unsafe { core::ptr::read_volatile(&ABANTO_OS_ENV8.0[0]) };
     let reg = ServiceRegistry::new();
     let _ = (marker, reg.active_count());
     loop {

@@ -13,21 +13,30 @@ BOOT_STACK_SIZE  = 65536;
 
 PHDRS
 {
-    abanto_text   PT_LOAD FLAGS(5); /* PF_R | PF_X (strict W^X) */
+    abanto_boot   PT_LOAD FLAGS(5); /* PF_R | PF_X (OpenSBI S-mode physical entry & Sv39 setup) */
+    abanto_text   PT_LOAD FLAGS(5); /* PF_R | PF_X (strict W^X higher-half code) */
     abanto_rodata PT_LOAD FLAGS(4); /* PF_R */
     abanto_data   PT_LOAD FLAGS(6); /* PF_R | PF_W */
 }
 
 SECTIONS
 {
-    . = KERNEL_VIRT_BASE + KERNEL_PHYS_BASE;
+    . = KERNEL_PHYS_BASE;
+
+    .text.boot ALIGN(4K) : AT(ADDR(.text.boot))
+    {
+        __abanto_boot_start = .;
+        KEEP(*(.text.boot))
+        __abanto_boot_end = .;
+    } :abanto_boot
+
+    . = KERNEL_VIRT_BASE + KERNEL_PHYS_BASE + 4K;
 
     __abanto_kernel_start = .;
 
     .text ALIGN(4K) : AT(ADDR(.text) - KERNEL_VIRT_BASE)
     {
         __abanto_text_start = .;
-        KEEP(*(.text.boot))
         *(.text .text.*)
         __abanto_text_end = .;
     } :abanto_text
@@ -60,6 +69,18 @@ SECTIONS
         *(COMMON)
         __abanto_bss_end = .;
     } :abanto_data
+
+    __abanto_bss_phys_start = __abanto_bss_start - KERNEL_VIRT_BASE;
+    __abanto_bss_phys_end   = __abanto_bss_end - KERNEL_VIRT_BASE;
+
+    .abanto.boot_pt ALIGN(4K) (NOLOAD) : AT(ADDR(.abanto.boot_pt) - KERNEL_VIRT_BASE)
+    {
+        __abanto_boot_pt_start = .;
+        . += 4096;
+        __abanto_boot_pt_end = .;
+    } :abanto_data
+
+    __abanto_boot_pt_phys = __abanto_boot_pt_start - KERNEL_VIRT_BASE;
 
     .abanto.boot_stack ALIGN(16) (NOLOAD) : AT(ADDR(.abanto.boot_stack) - KERNEL_VIRT_BASE)
     {

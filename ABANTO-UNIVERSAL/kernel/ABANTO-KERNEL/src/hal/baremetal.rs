@@ -18,8 +18,8 @@ use abanto_kernel_abi::{
 /// ELF64 header byte size.
 const ELF64_HEADER_BYTES: usize = 64;
 
-/// Maximum guest RAM span scanned per `-device loader` binary slot (256 KiB).
-pub const MAX_LOADED_SLOT_SCAN_BYTES: usize = 256 * 1024;
+/// Maximum guest RAM span scanned per `-device loader` binary slot (512 KiB).
+pub const MAX_LOADED_SLOT_SCAN_BYTES: usize = 512 * 1024;
 
 /// Decoded ELF64 + 32-byte [`AbantoEnvelope8`] payload discovered inside a byte window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
