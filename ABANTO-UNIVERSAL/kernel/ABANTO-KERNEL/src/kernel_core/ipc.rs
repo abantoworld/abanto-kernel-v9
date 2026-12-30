@@ -227,8 +227,8 @@ mod tests {
         let mut env = empty_envelope();
         env.header.sender = os_ep;
         env.header.receiver = gui_ep;
-        env.header.payload_len = 4;
-        env.payload[..4].copy_from_slice(b"ABANTO!");
+        env.header.payload_len = 7;
+        env.payload[..7].copy_from_slice(b"ABANTO!");
 
         for i in 0..IPC_QUEUE_CAPACITY {
             env.header.correlation_id = i as u64;
@@ -245,8 +245,8 @@ mod tests {
 
         // Wrong owner cannot receive.
         assert_eq!(
-            router.receive(DomainId(1), gui_ep),
-            Err(AbantoIpcError::PermissionDenied)
+            router.receive(DomainId(1), gui_ep).err(),
+            Some(AbantoIpcError::PermissionDenied)
         );
         // Oldest entry (0) was dropped; first dequeued is correlation_id 1.
         let first = router

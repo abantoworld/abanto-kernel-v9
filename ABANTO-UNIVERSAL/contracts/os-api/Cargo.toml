@@ -8,7 +8,6 @@ authors.workspace = true
 description = "Original versioned #![no_std] operating system services contract for ABANTO Universal Kernel v9.0"
 
 [dependencies]
-abanto-kernel-abi = { path = "../kernel-abi" }
 abanto-ipc-protocol = { path = "../ipc-protocol" }
 
 [lints]

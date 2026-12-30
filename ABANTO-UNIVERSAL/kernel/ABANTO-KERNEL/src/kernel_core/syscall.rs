@@ -65,7 +65,7 @@ impl KernelRuntime {
             domains: DomainTable::new(),
             scheduler: Scheduler::new(),
             ipc: IpcRouter::new(),
-            grants: PageGrantTable::new(arch.granule),
+            grants: PageGrantTable::new(arch.default_granule),
             doorbells: FastpathDoorbellTable::new(),
             diag: DiagRing::new(),
             has_framebuffer: framebuffer_phys != 0 && framebuffer_dims != 0,
@@ -130,7 +130,25 @@ impl KernelRuntime {
             return;
         };
 
-        let result: Result<(i64, u64), AbantoKernelError> = match syscall {
+        let result = self.dispatch_syscall_inner(caller, frame, timer, power, syscall);
+        match result {
+            Ok((ret, aux)) => {
+                frame.ret = ret;
+                frame.ret_aux = aux;
+            }
+            Err(err) => Self::fail(frame, err),
+        }
+    }
+
+    fn dispatch_syscall_inner(
+        &mut self,
+        caller: DomainId,
+        frame: &AbantoSyscallFrame,
+        timer: &impl TimerHal,
+        power: &mut impl PowerThermalHal,
+        syscall: AbantoSyscallId,
+    ) -> Result<(i64, u64), AbantoKernelError> {
+        match syscall {
             AbantoSyscallId::ThreadYield => {
                 let next = self.scheduler.yield_current();
                 Ok((AbantoKernelError::Ok as i64, next.0 as u64))
@@ -145,7 +163,7 @@ impl KernelRuntime {
                     2 => ThreadPriority::Normal,
                     3 => ThreadPriority::Interactive,
                     4 => ThreadPriority::RealTime,
-                    _ => return Self::fail(frame, AbantoKernelError::InvalidArgument),
+                    _ => return Err(AbantoKernelError::InvalidArgument),
                 };
                 let tid = self
                     .scheduler
@@ -158,7 +176,7 @@ impl KernelRuntime {
                     2 => DomainKind::GuiEngine,
                     3 => DomainKind::Driver,
                     4 => DomainKind::Application,
-                    _ => return Self::fail(frame, AbantoKernelError::InvalidArgument),
+                    _ => return Err(AbantoKernelError::InvalidArgument),
                 };
                 let id = self
                     .domains
@@ -238,7 +256,7 @@ impl KernelRuntime {
             AbantoSyscallId::DisplayMap => {
                 self.domains.acquire_display_lease(caller)?;
                 if !self.has_framebuffer {
-                    return Self::fail(frame, AbantoKernelError::NotFound);
+                    return Err(AbantoKernelError::NotFound);
                 }
                 Ok((self.framebuffer_phys as i64, self.framebuffer_dims))
             }
@@ -249,7 +267,7 @@ impl KernelRuntime {
             AbantoSyscallId::PowerTransition => {
                 let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
                 if !desc.rights.is_superset_of(AbantoCapRights::POWER_CTRL) {
-                    return Self::fail(frame, AbantoKernelError::CapabilityDenied);
+                    return Err(AbantoKernelError::CapabilityDenied);
                 }
                 match frame.args[0] {
                     1 => {
@@ -287,14 +305,6 @@ impl KernelRuntime {
             | AbantoSyscallId::IrqBind
             | AbantoSyscallId::IrqWait
             | AbantoSyscallId::IrqAck => Err(AbantoKernelError::UnsupportedArch),
-        };
-
-        match result {
-            Ok((ret, aux)) => {
-                frame.ret = ret;
-                frame.ret_aux = aux;
-            }
-            Err(err) => Self::fail(frame, err),
         }
     }
 

@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run ABANTO-UNIVERSAL static & architecture audit (18 gates)
+      - name: Run ABANTO-UNIVERSAL static & architecture audit (19 gates)
         run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py
 
       - name: Run ABANTO-DEV-SDK static audit
@@ -103,7 +103,7 @@ jobs:
           cargo --version >&2
           for spec in tools/build/targets/*.json; do
             echo "--- Checking target spec: $spec ---" >&2
-            rustc -Z json-target-spec --target "$spec" --print target-spec-json >/dev/null || true
+            rustc --target "$spec" --print target-spec-json >/dev/null || true
           done
           echo "--- Running cargo check-contracts-x86 ---" >&2
           cargo check-contracts-x86 || true

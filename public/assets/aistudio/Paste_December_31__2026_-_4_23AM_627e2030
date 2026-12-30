@@ -1,0 +1,779 @@
+11 | abanto-kernel-abi = { path = "../kernel-abi" }
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `abanto-kernel-abi`
+warning: `abanto-os-api` (manifest) generated 1 warning
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Direct diagnostic: cargo test --lib ---
+   Compiling abanto-driver-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/driver-api)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+   Compiling abanto-cli v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/cli/ABANTO-CLI)
+   Compiling asutra-gui v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/gui/ASUTRA-GUI)
+   Compiling abanto-kernel v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/kernel/ABANTO-KERNEL)
+   Compiling abanto-os-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/os-api)
+error[E0609]: no field `granule` on type `ArchDescriptor`
+  --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:68:46
+   |
+68 |             grants: PageGrantTable::new(arch.granule),
+   |                                              ^^^^^^^ unknown field
+   |
+   = note: available fields are: `arch_id`, `name`, `default_granule`, `supported_granules_mask`, `syscall_trap` ... and 5 others
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:139:77
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+139 |                   let next = self.scheduler.exit_current(frame.args[0] as i64)?;
+    |                                                                               ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:152:78
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+152 |                       .spawn_thread(caller, prio, frame.args[1], frame.args[2])?;
+    |                                                                                ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:165:81
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+165 |                       .create_domain(caller, kind, AbantoCapRights(frame.args[1]))?;
+    |                                                                                   ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:170:76
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+170 |                       .destroy_domain(caller, DomainId(frame.args[0] as u32))?;
+    |                                                                              ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:178:18
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+178 |                   )?;
+    |                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:188:80
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+188 |                       .register_doorbell(caller, AbantoEndpointId(frame.args[0]))?;
+    |                                                                                  ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:194:68
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+194 |                       .ring_doorbell(AbantoDoorbellId(frame.args[0]))?;
+    |                                                                      ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:205:18
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+205 |                   )?;
+    |                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:211:82
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+211 |                       .return_borrowed_pages(caller, AbantoCapToken(frame.args[0]))?;
+    |                                                                                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:215:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+215 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:217:70
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+217 |                       .map_err(|_| AbantoKernelError::CapabilityDenied)?;
+    |                                                                        ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:221:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+221 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:239:59
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+239 |                   self.domains.acquire_display_lease(caller)?;
+    |                                                             ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:246:59
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+246 |                   self.domains.release_display_lease(caller)?;
+    |                                                             ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:250:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+250 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:256:39
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+256 |                           power.reboot()?;
+    |                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:260:42
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+260 |                           power.power_off()?;
+    |                                            ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0369]: cannot compare `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` to `Result<_, abanto_ipc_protocol::AbantoIpcError>`
+   --> kernel/ABANTO-KERNEL/src/kernel_core/ipc.rs:247:9
+    |
+247 | /         assert_eq!(
+248 | |             router.receive(DomainId(1), gui_ep),
+249 | |             Err(AbantoIpcError::PermissionDenied)
+250 | |         );
+    | |         ^
+    | |         |
+    | |_________Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>
+    |           Result<_, abanto_ipc_protocol::AbantoIpcError>
+    |
+note: `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` does not implement `PartialEq<Result<_, abanto_ipc_protocol::AbantoIpcError>>`
+   --> /home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:558:1
+    |
+558 | pub enum Result<T, E> {
+    | ^^^^^^^^^^^^^^^^^^^^^ `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` is defined in another crate
+Some errors have detailed explanations: E0277, E0369, E0609.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `abanto-kernel` (lib test) due to 19 previous errors
+Error: Process completed with exit code 1.
+0s
+Run echo "=== Direct Cargo Failure Diagnostics ===" >&2
+=== Direct Cargo Failure Diagnostics ===
+rustc 1.103.0-nightly (86e1353db 2026-12-29)
+cargo 1.103.0-nightly (02e765c49 2026-12-25)
+--- Checking target spec: tools/build/targets/aarch64-abanto-none.json ---
+error: unknown unstable option: `json-target-spec`
+--- Checking target spec: tools/build/targets/riscv64-abanto-none.json ---
+error: unknown unstable option: `json-target-spec`
+--- Checking target spec: tools/build/targets/x86_64-abanto-none.json ---
+error: unknown unstable option: `json-target-spec`
+--- Running cargo check-contracts-x86 ---
+warning: unused dependency `abanto-kernel-abi`
+  --> contracts/os-api/Cargo.toml:11:1
+   |
+11 | abanto-kernel-abi = { path = "../kernel-abi" }
+   | ^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `abanto-kernel-abi`
+warning: `abanto-os-api` (manifest) generated 1 warning
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.10s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Running cargo test --workspace --lib ---
+   Compiling abanto-kernel v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/kernel/ABANTO-KERNEL)
+error[E0609]: no field `granule` on type `ArchDescriptor`
+  --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:68:46
+   |
+68 |             grants: PageGrantTable::new(arch.granule),
+   |                                              ^^^^^^^ unknown field
+   |
+   = note: available fields are: `arch_id`, `name`, `default_granule`, `supported_granules_mask`, `syscall_trap` ... and 5 others
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:139:77
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+139 |                   let next = self.scheduler.exit_current(frame.args[0] as i64)?;
+    |                                                                               ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:152:78
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+152 |                       .spawn_thread(caller, prio, frame.args[1], frame.args[2])?;
+    |                                                                                ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:165:81
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+165 |                       .create_domain(caller, kind, AbantoCapRights(frame.args[1]))?;
+    |                                                                                   ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:170:76
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+170 |                       .destroy_domain(caller, DomainId(frame.args[0] as u32))?;
+    |                                                                              ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:178:18
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+178 |                   )?;
+    |                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:188:80
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+188 |                       .register_doorbell(caller, AbantoEndpointId(frame.args[0]))?;
+    |                                                                                  ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:194:68
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+194 |                       .ring_doorbell(AbantoDoorbellId(frame.args[0]))?;
+    |                                                                      ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:205:18
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+205 |                   )?;
+    |                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:211:82
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+211 |                       .return_borrowed_pages(caller, AbantoCapToken(frame.args[0]))?;
+    |                                                                                    ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:215:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+215 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:217:70
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+217 |                       .map_err(|_| AbantoKernelError::CapabilityDenied)?;
+    |                                                                        ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:221:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+221 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:239:59
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+239 |                   self.domains.acquire_display_lease(caller)?;
+    |                                                             ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:246:59
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+246 |                   self.domains.release_display_lease(caller)?;
+    |                                                             ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:250:87
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+250 |                   let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
+    |                                                                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:256:39
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+256 |                           power.reboot()?;
+    |                                         ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0277]: the `?` operator can only be used in a method that returns `Result` or `Option` (or another type that implements `FromResidual`)
+   --> kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs:260:42
+    |
+120 | /     pub fn dispatch_syscall(
+121 | |         &mut self,
+122 | |         caller: DomainId,
+123 | |         frame: &mut AbantoSyscallFrame,
+124 | |         timer: &impl TimerHal,
+125 | |         power: &mut impl PowerThermalHal,
+126 | |     ) {
+    | |_____- this function should return `Result` or `Option` to accept `?`
+...
+260 |                           power.power_off()?;
+    |                                            ^ cannot use the `?` operator in a method that returns `()`
+    |
+help: consider adding return type
+    |
+126 |     ) -> Result<(), Box<dyn std::error::Error>> {
+    |       +++++++++++++++++++++++++++++++++++++++++
+error[E0369]: cannot compare `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` to `Result<_, abanto_ipc_protocol::AbantoIpcError>`
+   --> kernel/ABANTO-KERNEL/src/kernel_core/ipc.rs:247:9
+    |
+247 | /         assert_eq!(
+248 | |             router.receive(DomainId(1), gui_ep),
+249 | |             Err(AbantoIpcError::PermissionDenied)
+250 | |         );
+    | |         ^
+    | |         |
+    | |_________Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>
+    |           Result<_, abanto_ipc_protocol::AbantoIpcError>
+    |
+note: `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` does not implement `PartialEq<Result<_, abanto_ipc_protocol::AbantoIpcError>>`
+   --> /home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:558:1
+    |
+558 | pub enum Result<T, E> {
+    | ^^^^^^^^^^^^^^^^^^^^^ `Result<Option<AbantoIpcEnvelope>, abanto_ipc_protocol::AbantoIpcError>` is defined in another crate
+Some errors have detailed explanations: E0277, E0369, E0609.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `abanto-kernel` (lib test) due to 19 previous errors
+0s
+0s
+2s
+Run actions/upload-artifact@v4
+  
+(node:3958) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:3958) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 5028
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is e812a407facf0d8be25494fded7e6f7d6e6db13114ab6475f9e9cb27ab17c080
+Finalizing artifact upload
+Artifact abanto-universal-ci-artifacts.zip successfully finalized. Artifact ID 18281224130
+Artifact abanto-universal-ci-artifacts has been successfully uploaded! Final size is 5028 bytes. Artifact ID is 18281224130
+Artifact download URL: https://github.com/abantoworld/abanto-kernel-v9/actions/runs/52851971249/artifacts/18281224130
+0s
+0s
+0s
+Post job cleanup.
+/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/365e31f0-b883-4c0a-8e12-8e1c9e7ccab9' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+/usr/bin/git config --global --add safe.directory /home/runner/work/abanto-kernel-v9/abanto-kernel-v9
+/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
