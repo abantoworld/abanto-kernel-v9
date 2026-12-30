@@ -74,6 +74,9 @@ jobs:
             qemu-system-arm \
             qemu-system-misc \
             opensbi
+          qemu-system-x86_64 --version | head -n 1
+          qemu-system-aarch64 --version | head -n 1
+          qemu-system-riscv64 --version | head -n 1
 
       - name: Prepare CI artifact & serial log directory
         run: mkdir -p ci-artifacts/serial
@@ -125,6 +128,14 @@ jobs:
 
           if [ -d ABANTO-UNIVERSAL/target/abanto-boot/serial ]; then
             cp -f ABANTO-UNIVERSAL/target/abanto-boot/serial/*.log ci-artifacts/serial/ 2>/dev/null || true
+          fi
+          if [ -f dist/abanto-universal.img ]; then
+            cp -f dist/abanto-universal.img ci-artifacts/ 2>/dev/null || true
+          fi
+          if [ -f dist/abanto-kernel.akb ]; then
+            cp -f dist/abanto-kernel.akb ci-artifacts/ 2>/dev/null || true
+          elif [ -f ABANTO-UNIVERSAL/target/abanto-boot/abanto-kernel.akb ]; then
+            cp -f ABANTO-UNIVERSAL/target/abanto-boot/abanto-kernel.akb ci-artifacts/ 2>/dev/null || true
           fi
           if [ -d ABANTO-UNIVERSAL/target/abanto-boot ]; then
             for arch in x86_64 aarch64 riscv64; do

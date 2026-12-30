@@ -115,8 +115,7 @@ mod hw {
     use abanto_ipc_protocol::{ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE};
     use abanto_kernel_abi::{
         AbantoArtifact8Kind, AbantoBootMode, AbantoCapRights, AbantoEnvelope8,
-        ABANTO_KERNEL_ABI_MINOR, ENV8_FLAG_DIRECT_KERNEL, ENV8_FLAG_HEADLESS_OK,
-        ENV8_FLAG_ISOLATED_PIE,
+        ABANTO_KERNEL_ABI_MINOR, ENV8_FLAG_HEADLESS_OK, ENV8_FLAG_ISOLATED_PIE,
     };
     #[cfg(target_arch = "aarch64")]
     use abanto_kernel_abi::ENV8_ARCH_AARCH64;

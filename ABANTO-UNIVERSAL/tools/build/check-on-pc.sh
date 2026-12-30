@@ -49,4 +49,7 @@ cargo check-kernel-x86
 cargo check-kernel-arm64
 cargo check-kernel-riscv64
 
-echo "==> All checks complete."
+echo "==> Verifying Polyglot FATK+FATM abanto-kernel.akb & dist/abanto-universal.img..."
+python3 tools/image-builder/build_universal_image.py --verify-only
+
+echo "==> All 21/21 gates and 3-arch live QEMU boot checks complete."

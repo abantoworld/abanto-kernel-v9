@@ -499,6 +499,30 @@ def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
         else:
             issues.append(f"ABANTO-DEV-SDK missing for hello-world.aep ({arch_name})")
 
+    if not issues:
+        img_builder = root / "tools" / "image-builder" / "build_universal_image.py"
+        if img_builder.is_file():
+            img_out = root.parent / "dist" / "abanto-universal.img"
+            akb_out = boot_root / "abanto-kernel.akb"
+            pack_err = _run_checked_step(
+                [
+                    sys.executable,
+                    str(img_builder),
+                    "--universal-root",
+                    str(root),
+                    "--out-img",
+                    str(img_out),
+                    "--out-akb",
+                    str(akb_out),
+                ],
+                root,
+                "pack Polyglot FATK+FATM abanto-kernel.akb & dist/abanto-universal.img",
+            )
+            if pack_err:
+                issues.append(pack_err)
+        else:
+            issues.append("tools/image-builder/build_universal_image.py missing")
+
     return (len(issues) == 0, issues)
 
 
@@ -530,7 +554,7 @@ def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
 
     built_ok, build_issues = build_bootable_binaries(root)
     if not built_ok:
-        return False, "Bootable ELF link failed: " + "; ".join(build_issues)
+        return False, "FAIL", "Bootable ELF link failed: " + "; ".join(build_issues)
 
     boot_root = root / "target" / "abanto-boot"
     serial_dir = boot_root / "serial"
@@ -654,10 +678,11 @@ def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str, str]:
                 print(line, file=sys.stderr)
 
     if failures:
-        return False, "QEMU verification failed: " + "; ".join(failures)
+        return False, "FAIL", "QEMU verification failed: " + "; ".join(failures)
     return (
         True,
-        "x86_64 (PVH), AArch64 (cortex-a57), and RISC-V 64 (OpenSBI) linked 12 ELFs (0 warnings) & booted live with 4-Way Isolation + OS-free Mode 4 (.aui + .aep) verified",
+        "PASS",
+        "x86_64 (pc), AArch64 (cortex-a57), and RISC-V 64 (OpenSBI) linked 12 ELFs (0 warnings), packed Polyglot FATK+FATM abanto-kernel.akb + dist/abanto-universal.img, & booted live with 4-Way Isolation + OS-free Mode 4 (.aui + .aep) verified",
     )
 
 

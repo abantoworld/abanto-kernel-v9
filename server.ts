@@ -160,14 +160,44 @@ async function start() {
     const scriptPath = path.join(repo.dir, repo.audit);
     const cargoBin = path.join(process.env.HOME || '/home/appuser', '.cargo', 'bin');
     const env = { ...process.env, PATH: `${cargoBin}:${process.env.PATH || ''}` };
+
+    const normalizeVerifyPayload = (raw: Record<string, unknown>) => {
+      if (typeof raw.static_passed === 'boolean' && Array.isArray(raw.checks)) {
+        return { repoId, ...raw };
+      }
+      const rawChecks = Array.isArray(raw.checks) ? raw.checks : [];
+      const checks = rawChecks.map((item, idx) => {
+        const c = (item || {}) as Record<string, unknown>;
+        const rawStatus = String(c.status || 'NOT RUN').toLowerCase();
+        const status: 'pass' | 'fail' | 'not_run' =
+          rawStatus === 'pass' ? 'pass' : rawStatus === 'fail' ? 'fail' : 'not_run';
+        return {
+          id: typeof c.id === 'string' ? c.id : `${repoId}-check-${idx}`,
+          title: typeof c.title === 'string' ? c.title : String(c.name || `Check ${idx + 1}`),
+          status,
+          detail: String(c.detail || ''),
+        };
+      });
+      return {
+        repoId,
+        root: typeof raw.root === 'string' ? raw.root : repo.dir,
+        static_passed: raw.overall !== 'FAIL',
+        checks,
+        toolchain:
+          raw.toolchain && typeof raw.toolchain === 'object'
+            ? (raw.toolchain as Record<string, string | null>)
+            : {},
+      };
+    };
+
     try {
       const { stdout } = await execFileAsync('python3', [scriptPath, '--json'], { timeout: 10_000, env });
-      res.json({ repoId, ...JSON.parse(stdout) });
+      res.json(normalizeVerifyPayload(JSON.parse(stdout)));
     } catch (err: unknown) {
       const execErr = err as { stdout?: string; message?: string };
       if (execErr.stdout) {
         try {
-          res.json({ repoId, ...JSON.parse(execErr.stdout) });
+          res.json(normalizeVerifyPayload(JSON.parse(execErr.stdout)));
           return;
         } catch {
           // Fall through to error JSON.

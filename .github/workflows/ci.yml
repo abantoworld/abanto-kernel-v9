@@ -134,9 +134,9 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - x86_64-auk-none.json
-          - aarch64-auk-none.json
-          - riscv64-auk-none.json
+          - x86_64-abanto-none.json
+          - aarch64-abanto-none.json
+          - riscv64-abanto-none.json
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -183,9 +183,9 @@ jobs:
             -Z build-std=core,compiler_builtins \
             -Z build-std-features=compiler-builtins-mem \
             --target "ABANTO-UNIVERSAL/tools/build/targets/${{ matrix.target }}" \
-            -p auk-core-sdk -p auk-app-sdk -p auk-gui-sdk -p auk-driver-sdk \
+            -p abanto-core-sdk -p abanto-app-sdk -p abanto-gui-sdk -p abanto-driver-sdk \
             -p example-hello-world -p example-hello-gui -p example-sample-driver \
-            -p auk-sdk-compat-suite
+            -p abanto-sdk-compat-suite
 
       - name: Bare-metal Clippy on ABANTO-DEV-SDK #![no_std] crates for ${{ matrix.target }}
         run: |
@@ -195,47 +195,42 @@ jobs:
             -Z build-std=core,compiler_builtins \
             -Z build-std-features=compiler-builtins-mem \
             --target "ABANTO-UNIVERSAL/tools/build/targets/${{ matrix.target }}" \
-            -p auk-core-sdk -p auk-app-sdk -p auk-gui-sdk -p auk-driver-sdk \
+            -p abanto-core-sdk -p abanto-app-sdk -p abanto-gui-sdk -p abanto-driver-sdk \
             -p example-hello-world -p example-hello-gui -p example-sample-driver \
-            -p auk-sdk-compat-suite -- -D warnings
+            -p abanto-sdk-compat-suite -- -D warnings
 
   qemu-boot-test:
-    name: QEMU x86_64 Boot Gate (Activated in Phase 2)
+    name: QEMU 3-Arch Boot Gate & Universal Image (x86_64, AArch64, RISC-V 64)
     runs-on: ubuntu-latest
     needs: [bare-metal-matrix]
     steps:
+      - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 \
+            qemu-system-arm \
+            qemu-system-misc \
+            opensbi
+          qemu-system-x86_64 --version | head -n 1
+          qemu-system-aarch64 --version | head -n 1
+          qemu-system-riscv64 --version | head -n 1
+
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Evaluate QEMU boot gate
+      - name: Set up Python
+        uses: actions/setup-python@0b9685ab925d4cace10455ac133fc35b460d39b5 # v5.5.0
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned Rust nightly toolchain
+        uses: dtolnay/rust-toolchain@61d9eb1766a5b28d613ec183556eb80a0624c9ea # master
+        with:
+          toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
+          components: rust-src, llvm-tools-preview
+
+      - name: Build 3-arch ELFs, Polyglot FATK+FATM container, dist/abanto-universal.img & run 3-Arch QEMU Boot
         run: |
-          IMAGE_PATH="ABANTO-UNIVERSAL/target/x86_64-auk-none/release/abanto-kernel.iso"
-          if [ ! -f "${IMAGE_PATH}" ]; then
-            if [ "${REQUIRE_QEMU_BOOT}" = "true" ]; then
-              echo "FAIL: REQUIRE_QEMU_BOOT=true but ${IMAGE_PATH} is missing."
-              exit 1
-            fi
-            echo "NOT RUN: ${IMAGE_PATH} not built yet (REQUIRE_QEMU_BOOT=false; Phase 2 bootable kernel not implemented)."
-            exit 0
-          fi
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86
-          qemu-system-x86_64 --version
-          set +e
-          timeout 25 qemu-system-x86_64 \
-            -machine q35 \
-            -m 256M \
-            -display none \
-            -serial file:qemu-serial.log \
-            -no-reboot \
-            -cdrom "${IMAGE_PATH}"
-          QEMU_RC=$?
-          set -e
-          echo "QEMU exit code: ${QEMU_RC}"
-          cat qemu-serial.log
-          # Acceptable exit codes: 0 (clean shutdown) or 124 (timeout after banner printed).
-          if [ "${QEMU_RC}" -ne 0 ] && [ "${QEMU_RC}" -ne 124 ]; then
-            echo "FAIL: QEMU exited unexpectedly with status ${QEMU_RC}."
-            exit "${QEMU_RC}"
-          fi
-          grep -q "ABANTO-KERNEL" qemu-serial.log
+          python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
+          python3 ABANTO-UNIVERSAL/tools/image-builder/build_universal_image.py --verify-only
