@@ -114,9 +114,7 @@ impl UnifiedInputRouter {
 
     /// Pops the next ordered unified input event for the active consumer via lock-free SPSC.
     pub fn next_event(&mut self) -> Option<UnifiedInputEvent> {
-        let Some((slot_idx, next_head)) = self.spsc.try_acquire_read_slot() else {
-            return None;
-        };
+        let (slot_idx, next_head) = self.spsc.try_acquire_read_slot()?;
         let ev = self.queue[slot_idx];
         self.spsc.commit_read(next_head);
         Some(ev)

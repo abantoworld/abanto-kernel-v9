@@ -115,9 +115,7 @@ impl AsutraNetRing {
 
     /// Dequeues the next pending TX descriptor via lock-free SPSC.
     pub fn dequeue_tx(&mut self) -> Option<NetDmaFrameDesc> {
-        let Some((slot_idx, next_head)) = self.tx_spsc.try_acquire_read_slot() else {
-            return None;
-        };
+        let (slot_idx, next_head) = self.tx_spsc.try_acquire_read_slot()?;
         let d = self.tx[slot_idx];
         self.tx_spsc.commit_read(next_head);
         Some(d)
@@ -138,9 +136,7 @@ impl AsutraNetRing {
 
     /// Dequeues one completed RX descriptor via lock-free SPSC.
     pub fn dequeue_rx(&mut self) -> Option<NetDmaFrameDesc> {
-        let Some((slot_idx, next_head)) = self.rx_spsc.try_acquire_read_slot() else {
-            return None;
-        };
+        let (slot_idx, next_head) = self.rx_spsc.try_acquire_read_slot()?;
         let d = self.rx[slot_idx];
         self.rx_spsc.commit_read(next_head);
         Some(d)

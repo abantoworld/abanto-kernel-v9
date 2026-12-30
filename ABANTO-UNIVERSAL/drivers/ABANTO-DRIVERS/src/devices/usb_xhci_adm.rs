@@ -128,9 +128,7 @@ impl AsutraInputRing {
 
     /// Pops the oldest queued HID event in lock-free FIFO order.
     pub fn pop(&mut self) -> Option<UsbHidEvent> {
-        let Some((slot_idx, next_head)) = self.spsc.try_acquire_read_slot() else {
-            return None;
-        };
+        let (slot_idx, next_head) = self.spsc.try_acquire_read_slot()?;
         let ev = self.buf[slot_idx];
         self.spsc.commit_read(next_head);
         Some(ev)

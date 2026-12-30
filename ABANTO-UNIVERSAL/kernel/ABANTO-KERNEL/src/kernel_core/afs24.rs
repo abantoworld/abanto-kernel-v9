@@ -50,7 +50,7 @@ pub fn parse_gpt_header(header_sector: &[u8]) -> Result<(u32, u32), Afs24ScanErr
     if header_sector.len() < 92 {
         return Err(Afs24ScanError::BufferTooShort);
     }
-    if &header_sector[0..8] != &GPT_HEADER_MAGIC {
+    if header_sector[0..8] != GPT_HEADER_MAGIC {
         return Err(Afs24ScanError::InvalidGptSignature);
     }
     let num_entries = u32::from_le_bytes([

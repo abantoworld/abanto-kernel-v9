@@ -192,7 +192,7 @@ impl PlicState {
 /// OpenSBI Timer extension identifier (`"TIME"`).
 pub const RV64_SBI_EXT_TIME: u64 = 0x5449_4D45;
 /// OpenSBI Hart State Management extension identifier (`"HSM"`).
-pub const RV64_SBI_EXT_HSM: u64 = 0x4853_4D;
+pub const RV64_SBI_EXT_HSM: u64 = 0x0048_534D;
 /// OpenSBI HSM `hart_start` function identifier.
 pub const RV64_SBI_FID_HSM_START: u64 = 0;
 

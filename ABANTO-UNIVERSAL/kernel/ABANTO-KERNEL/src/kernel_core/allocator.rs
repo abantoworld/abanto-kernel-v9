@@ -203,8 +203,8 @@ mod tests {
 
     #[test]
     fn alloc_feature_policy_is_strictly_disabled() {
-        assert!(!ALLOC_ENABLED);
-        assert!(KERNEL_HEAP_FORBIDDEN);
+        const { assert!(!ALLOC_ENABLED); }
+        const { assert!(KERNEL_HEAP_FORBIDDEN); }
     }
 
     #[test]

@@ -146,9 +146,7 @@ impl AsutraCommandRing {
 
     /// Pops the oldest pending GPU draw command in lock-free FIFO order.
     pub fn drain_next(&mut self) -> Option<GpuDrawCommand> {
-        let Some((slot_idx, next_head)) = self.spsc.try_acquire_read_slot() else {
-            return None;
-        };
+        let (slot_idx, next_head) = self.spsc.try_acquire_read_slot()?;
         let c = self.cmds[slot_idx];
         self.spsc.commit_read(next_head);
         Some(c)
@@ -158,6 +156,12 @@ impl AsutraCommandRing {
     #[inline]
     pub fn len(&self) -> usize {
         self.spsc.len()
+    }
+
+    /// Returns `true` when zero GPU commands are currently awaiting execution.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.spsc.is_empty()
     }
 
     /// Returns cumulative fastpath doorbell kicks recorded on this command ring.

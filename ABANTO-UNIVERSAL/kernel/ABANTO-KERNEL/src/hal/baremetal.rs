@@ -356,11 +356,7 @@ mod hw {
 
     fn build_128b_image(env_bytes: [u8; 32]) -> [u8; 128] {
         let mut img = [0u8; 128];
-        let mut i = 0usize;
-        while i < 32 {
-            img[i] = env_bytes[i];
-            i += 1;
-        }
+        img[..32].copy_from_slice(&env_bytes);
         img
     }
 

@@ -65,7 +65,7 @@ pub const fn validate_canonical_artifact(
     min_security_epoch: u64,
     boot_mode: AbantoBootMode,
 ) -> Result<PrivilegeDomain, ArtifactValidationError> {
-    if matches!(header.validate(total_image_bytes), Err(_)) {
+    if header.validate(total_image_bytes).is_err() {
         return Err(ArtifactValidationError::InvalidEnvelope);
     }
     if header.arch_id != (running_arch as u16) {
