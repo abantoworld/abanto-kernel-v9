@@ -41,7 +41,7 @@ extern "C" fn _start() -> ! {
     // SAFETY: Static immutable byte array resides in `.abanto.env8` for image lifetime.
     let marker = unsafe { core::ptr::read_volatile(&ABANTO_OS_ENV8.0[0]) };
     let reg = ServiceRegistry::new();
-    let _ = (marker, reg.active_count());
+    let _ = (marker, reg.serving_count());
     loop {
         core::hint::spin_loop();
     }
