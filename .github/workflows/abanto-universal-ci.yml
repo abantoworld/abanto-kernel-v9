@@ -94,6 +94,22 @@ jobs:
           chmod +x ABANTO-UNIVERSAL/tools/build/check-on-pc.sh
           ./ABANTO-UNIVERSAL/tools/build/check-on-pc.sh 2>&1 | tee ci-artifacts/check-on-pc.log
 
+      - name: Direct Cargo & rustc diagnostics on build failure
+        if: failure()
+        working-directory: ABANTO-UNIVERSAL
+        run: |
+          echo "=== Direct Cargo Failure Diagnostics ===" >&2
+          rustc --version >&2
+          cargo --version >&2
+          for spec in tools/build/targets/*.json; do
+            echo "--- Checking target spec: $spec ---" >&2
+            rustc -Z json-target-spec --target "$spec" --print target-spec-json >/dev/null || true
+          done
+          echo "--- Running cargo check-contracts-x86 ---" >&2
+          cargo check-contracts-x86 || true
+          echo "--- Running cargo test --workspace --lib ---" >&2
+          cargo test --workspace --lib || true
+
       - name: Record QEMU/OpenSBI toolchain & collect bare-metal artifacts
         run: |
           {

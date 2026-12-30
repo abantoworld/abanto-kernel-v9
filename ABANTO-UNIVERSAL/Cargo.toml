@@ -58,7 +58,8 @@ std_instead_of_core = "deny"
 alloc_instead_of_core = "deny"
 
 [profile.dev]
-panic = "abort"
+# Host `cargo test --workspace` requires libtest unwind; bare-metal targets enforce
+# `"panic-strategy": "abort"` via `tools/build/targets/*.json` and `[profile.release]`.
 opt-level = 1
 
 [profile.release]

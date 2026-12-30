@@ -17,7 +17,14 @@ for spec in \
 done
 
 echo "==> Running ABANTO-KERNEL v9.0 static & Cargo verification..."
-python3 tools/build/verify-phase1.py --run-cargo
+if ! python3 tools/build/verify-phase1.py --run-cargo; then
+  echo "ERROR: verify-phase1.py --run-cargo failed. Running direct Cargo diagnostics..." >&2
+  echo "--- Direct diagnostic: cargo check-contracts-x86 ---" >&2
+  cargo check-contracts-x86 >&2 || true
+  echo "--- Direct diagnostic: cargo test --lib ---" >&2
+  cargo test --workspace --lib >&2 || true
+  exit 1
+fi
 
 echo "==> Running host unit tests for abanto-boot-manager (Hardware Bootstrap Layer)..."
 cargo test -p abanto-boot-manager

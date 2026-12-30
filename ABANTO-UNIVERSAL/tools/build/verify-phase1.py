@@ -209,6 +209,53 @@ def make_check(name: str, status: str, detail: str) -> dict[str, str]:
     return {"name": name, "status": status, "detail": detail}
 
 
+def run_cargo_checks(root: Path = ROOT) -> list[str]:
+    cmds = [
+        ["cargo", "test", "--workspace"],
+        ["cargo", "check-contracts-x86"],
+        ["cargo", "check-contracts-arm64"],
+        ["cargo", "check-contracts-riscv64"],
+        ["cargo", "check-boot-x86"],
+        ["cargo", "check-boot-arm64"],
+        ["cargo", "check-boot-riscv64"],
+        ["cargo", "check-kernel-x86"],
+        ["cargo", "check-kernel-arm64"],
+        ["cargo", "check-kernel-riscv64"],
+        [
+            "cargo",
+            "check",
+            "-p",
+            "asutra-gui",
+            "--no-default-features",
+            "--features",
+            "backend-direct-kernel",
+        ],
+    ]
+    failed_cmds: list[str] = []
+    for cmd in cmds:
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        if proc.returncode != 0:
+            cmd_str = " ".join(cmd)
+            failed_cmds.append(f"{cmd_str} (exit {proc.returncode})")
+            raw_err = (proc.stderr or "").strip()
+            raw_out = (proc.stdout or "").strip()
+            diag_text = raw_err if raw_err else raw_out
+            tail_lines = diag_text.splitlines()[-40:] if diag_text else ["<no stderr/stdout emitted>"]
+            print(
+                f"\n--- [CARGO FAIL] `{cmd_str}` (exit {proc.returncode}) — last {len(tail_lines)} lines of stderr ---",
+                file=sys.stderr,
+            )
+            for line in tail_lines:
+                print(line, file=sys.stderr)
+            if raw_err and raw_out:
+                out_tail = raw_out.splitlines()[-15:]
+                print("--- [stdout tail] ---", file=sys.stderr)
+                for line in out_tail:
+                    print(line, file=sys.stderr)
+            print("--- [end cargo stderr] ---\n", file=sys.stderr)
+    return failed_cmds
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json", action="store_true")
@@ -911,32 +958,7 @@ def main() -> int:
 
     cargo = shutil.which("cargo")
     if args.run_cargo and cargo:
-        cmds = [
-            ["cargo", "test", "--workspace"],
-            ["cargo", "check-contracts-x86"],
-            ["cargo", "check-contracts-arm64"],
-            ["cargo", "check-contracts-riscv64"],
-            ["cargo", "check-boot-x86"],
-            ["cargo", "check-boot-arm64"],
-            ["cargo", "check-boot-riscv64"],
-            ["cargo", "check-kernel-x86"],
-            ["cargo", "check-kernel-arm64"],
-            ["cargo", "check-kernel-riscv64"],
-            [
-                "cargo",
-                "check",
-                "-p",
-                "asutra-gui",
-                "--no-default-features",
-                "--features",
-                "backend-direct-kernel",
-            ],
-        ]
-        failed_cmds: list[str] = []
-        for cmd in cmds:
-            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-            if proc.returncode != 0:
-                failed_cmds.append(f"{' '.join(cmd)} (exit {proc.returncode})")
+        failed_cmds = run_cargo_checks(ROOT)
         if not failed_cmds:
             checks.append(
                 make_check(
