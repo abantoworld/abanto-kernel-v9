@@ -5,11 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Reference #![no_std] Hello World console application using auk-app-sdk"
+description = "Reference #![no_std] Hello World console application using abanto-app-sdk"
 
 [dependencies]
-auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
-auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
+abanto-core-sdk = { path = "../../sdk/abanto-core-sdk" }
+abanto-app-sdk = { path = "../../sdk/abanto-app-sdk" }
 
 [lints]
 workspace = true

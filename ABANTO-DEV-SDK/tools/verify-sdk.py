@@ -15,10 +15,10 @@ SDK_ROOT = pathlib.Path(__file__).resolve().parents[1]
 KERNEL_REPO = SDK_ROOT.parent / "ABANTO-UNIVERSAL"
 
 REQUIRED_DIRS = [
-    "sdk/auk-core-sdk/src",
-    "sdk/auk-app-sdk/src",
-    "sdk/auk-gui-sdk/src",
-    "sdk/auk-driver-sdk/src",
+    "sdk/abanto-core-sdk/src",
+    "sdk/abanto-app-sdk/src",
+    "sdk/abanto-gui-sdk/src",
+    "sdk/abanto-driver-sdk/src",
     "cli/abanto-dev/src",
     "examples/hello-world/src",
     "examples/hello-gui/src",
@@ -32,10 +32,10 @@ REQUIRED_DIRS = [
 ]
 
 NO_STD_FILES = [
-    "sdk/auk-core-sdk/src/lib.rs",
-    "sdk/auk-app-sdk/src/lib.rs",
-    "sdk/auk-gui-sdk/src/lib.rs",
-    "sdk/auk-driver-sdk/src/lib.rs",
+    "sdk/abanto-core-sdk/src/lib.rs",
+    "sdk/abanto-app-sdk/src/lib.rs",
+    "sdk/abanto-gui-sdk/src/lib.rs",
+    "sdk/abanto-driver-sdk/src/lib.rs",
     "examples/hello-world/src/lib.rs",
     "examples/hello-gui/src/lib.rs",
     "examples/sample-driver/src/lib.rs",
@@ -47,10 +47,10 @@ NO_STD_FILES = [
 
 ALL_CARGO_TOMLS = [
     "Cargo.toml",
-    "sdk/auk-core-sdk/Cargo.toml",
-    "sdk/auk-app-sdk/Cargo.toml",
-    "sdk/auk-gui-sdk/Cargo.toml",
-    "sdk/auk-driver-sdk/Cargo.toml",
+    "sdk/abanto-core-sdk/Cargo.toml",
+    "sdk/abanto-app-sdk/Cargo.toml",
+    "sdk/abanto-gui-sdk/Cargo.toml",
+    "sdk/abanto-driver-sdk/Cargo.toml",
     "cli/abanto-dev/Cargo.toml",
     "examples/hello-world/Cargo.toml",
     "examples/hello-gui/Cargo.toml",
@@ -197,16 +197,16 @@ def run_checks() -> dict:
     })
 
     gui_app_leak = []
-    for rel in ["sdk/auk-app-sdk/Cargo.toml", "examples/hello-world/Cargo.toml", "templates/template-app/Cargo.toml"]:
+    for rel in ["sdk/abanto-app-sdk/Cargo.toml", "examples/hello-world/Cargo.toml", "templates/template-app/Cargo.toml"]:
         txt = (SDK_ROOT / rel).read_text(encoding="utf-8")
-        if "auk-gui-api" in txt or "auk-gui-sdk" in txt:
+        if "abanto-gui-api" in txt or "abanto-gui-sdk" in txt:
             gui_app_leak.append(rel)
     checks.append({
         "id": "sdk-headless-app",
         "title": "Headless Application Independence (No GUI Dependency)",
         "status": "pass" if not gui_app_leak else "fail",
         "detail": (
-            "auk-app-sdk, hello-world, and template-app have zero GUI dependency"
+            "abanto-app-sdk, hello-world, and template-app have zero GUI dependency"
             if not gui_app_leak
             else f"Unexpected GUI deps in: {', '.join(gui_app_leak)}"
         ),
@@ -287,7 +287,7 @@ def run_checks() -> dict:
             if test_proc.returncode != 0:
                 failures.append(f"host cargo test failed (exit {test_proc.returncode})")
             target_dir = KERNEL_REPO / "tools" / "build" / "targets"
-            for tname in ["x86_64-auk-none.json", "aarch64-auk-none.json", "riscv64-auk-none.json"]:
+            for tname in ["x86_64-abanto-none.json", "aarch64-abanto-none.json", "riscv64-abanto-none.json"]:
                 chk_cmd = [
                     cargo_bin,
                     *tc_flags,
@@ -297,9 +297,9 @@ def run_checks() -> dict:
                     "-Z", "build-std=core,compiler_builtins",
                     "-Z", "build-std-features=compiler-builtins-mem",
                     "--target", str(target_dir / tname),
-                    "-p", "auk-core-sdk", "-p", "auk-app-sdk", "-p", "auk-gui-sdk", "-p", "auk-driver-sdk",
+                    "-p", "abanto-core-sdk", "-p", "abanto-app-sdk", "-p", "abanto-gui-sdk", "-p", "abanto-driver-sdk",
                     "-p", "example-hello-world", "-p", "example-hello-gui", "-p", "example-sample-driver",
-                    "-p", "auk-sdk-compat-suite",
+                    "-p", "abanto-sdk-compat-suite",
                 ]
                 chk_proc = subprocess.run(chk_cmd, capture_output=True, text=True, timeout=300)
                 if chk_proc.returncode != 0:

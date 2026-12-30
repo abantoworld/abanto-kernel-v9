@@ -13,7 +13,7 @@
 //! Wave 2 / Phase 2) so unit tests and downstream crates never collide on the
 //! `panic_impl` lang item.
 
-use auk_kernel_abi::AukArchId;
+use abanto_kernel_abi::AbantoArchId;
 
 /// Strict monotonic initialization stages for the unified Kernel Core.
 #[repr(u8)]
@@ -21,7 +21,7 @@ use auk_kernel_abi::AukArchId;
 pub enum KernelInitStage {
     /// Raw firmware handoff before any descriptor validation.
     EarlyBoot = 0,
-    /// `AukBootDescriptor` validated against v1.0 invariants.
+    /// `AbantoBootDescriptor` validated against v1.0 invariants.
     BootValidated = 1,
     /// Physical memory map validated with active [`crate::hal::PageGranule`].
     MemoryMapValidated = 2,
@@ -58,7 +58,7 @@ pub enum KernelPanicPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PanicRecord {
     /// Architecture where the panic originated.
-    pub arch_id: AukArchId,
+    pub arch_id: AbantoArchId,
     /// Active kernel initialization stage when the panic occurred.
     pub stage: KernelInitStage,
     /// Policy requested by the active platform profile.
@@ -73,13 +73,13 @@ pub struct PanicRecord {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KernelInitTracker {
     stage: KernelInitStage,
-    arch_id: AukArchId,
+    arch_id: AbantoArchId,
     panic_policy: KernelPanicPolicy,
 }
 
 impl KernelInitTracker {
     /// Starts tracking a fresh boot sequence at [`KernelInitStage::EarlyBoot`].
-    pub const fn new(arch_id: AukArchId, panic_policy: KernelPanicPolicy) -> Self {
+    pub const fn new(arch_id: AbantoArchId, panic_policy: KernelPanicPolicy) -> Self {
         Self {
             stage: KernelInitStage::EarlyBoot,
             arch_id,
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn enforces_strict_monotonic_init_sequence() {
         let mut tracker =
-            KernelInitTracker::new(AukArchId::RiscV64, KernelPanicPolicy::EmitDiagnosticAndHalt);
+            KernelInitTracker::new(AbantoArchId::RiscV64, KernelPanicPolicy::EmitDiagnosticAndHalt);
         assert_eq!(tracker.current_stage(), KernelInitStage::EarlyBoot);
         assert_eq!(
             tracker.advance_to(KernelInitStage::MemoryMapValidated),
@@ -137,7 +137,7 @@ mod tests {
             Err(InitSequenceError::OutOfOrderTransition)
         );
         let rec = tracker.panic_record(42, 7);
-        assert_eq!(rec.arch_id, AukArchId::RiscV64);
+        assert_eq!(rec.arch_id, AbantoArchId::RiscV64);
         assert_eq!(rec.stage, KernelInitStage::BootValidated);
         assert_eq!(rec.policy, KernelPanicPolicy::EmitDiagnosticAndHalt);
         assert_eq!((rec.line, rec.column), (42, 7));

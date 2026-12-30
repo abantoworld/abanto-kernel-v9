@@ -2,7 +2,7 @@
 
 Independent Rust developer toolkit inside the **ABANTO-KERNEL (AK) V9.0 monorepo** for building headless applications, `ASUTRA-GUI` apps, and isolated drivers against **versioned contracts only**.
 
-> **Naming Note:** Canonical project branding is **ABANTO-KERNEL (AK)**. Existing Rust crate and ABI identifiers (`auk-*`, `Auk*`, `AUK_*`) are intentionally preserved during Wave 0 for API/ABI stability.
+> **Naming Note:** Canonical project branding is **ABANTO-KERNEL (AK)**. Existing Rust crate and ABI identifiers (`abanto-*`, `Abanto*`, `ABANTO_*`) are intentionally preserved during Wave 0 for API/ABI stability.
 
 ## Strict Independence Guarantees
 
@@ -14,10 +14,10 @@ Independent Rust developer toolkit inside the **ABANTO-KERNEL (AK) V9.0 monorepo
 
 ## Workspace Contents
 
-- `sdk/auk-core-sdk` — `#![no_std]` IPC envelope builder, version negotiation, capability attenuation, syscall frame builder, `AukTransport` trait
-- `sdk/auk-app-sdk` — `#![no_std]` headless application lifecycle, `APKG` package header builder, service registration messages
-- `sdk/auk-gui-sdk` — `#![no_std]` `ASUTRA-GUI` surface descriptor builder, fixed-point 16.16 transforms, BGRA software rectangle renderer, commit IPC messages
-- `sdk/auk-driver-sdk` — `#![no_std]` driver manifest builder, DMA window validator, fault report helper, `AukDriver` lifecycle trait
+- `sdk/abanto-core-sdk` — `#![no_std]` IPC envelope builder, version negotiation, capability attenuation, syscall frame builder, `AbantoTransport` trait
+- `sdk/abanto-app-sdk` — `#![no_std]` headless application lifecycle, `APKG` package header builder, service registration messages
+- `sdk/abanto-gui-sdk` — `#![no_std]` `ASUTRA-GUI` surface descriptor builder, fixed-point 16.16 transforms, BGRA software rectangle renderer, commit IPC messages
+- `sdk/abanto-driver-sdk` — `#![no_std]` driver manifest builder, DMA window validator, fault report helper, `AbantoDriver` lifecycle trait
 - `cli/abanto-dev` — host CLI (`version`, `abi-info`, `doctor`, `new`, `check-manifest`)
 - `examples/` — `hello-world`, `hello-gui`, `sample-driver` (all `#![no_std]`)
 - `templates/` — `template-app`, `template-gui-app`, `template-driver`

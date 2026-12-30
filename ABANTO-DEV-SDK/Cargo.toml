@@ -6,10 +6,10 @@
 resolver = "2"
 members = [
     # Independent #![no_std] SDK libraries
-    "sdk/auk-core-sdk",
-    "sdk/auk-app-sdk",
-    "sdk/auk-gui-sdk",
-    "sdk/auk-driver-sdk",
+    "sdk/abanto-core-sdk",
+    "sdk/abanto-app-sdk",
+    "sdk/abanto-gui-sdk",
+    "sdk/abanto-driver-sdk",
 
     # Host developer CLI tool (std allowed strictly here, never inside sdk/*)
     "cli/abanto-dev",

@@ -6,7 +6,7 @@
 **Mandatory Device Categories:** Desktop & Laptop, Server & Workstation, Mobile & Tablet, Embedded Systems, IoT Devices, and Future Hardware Platforms.  
 **Runtime Target:** Bare-metal and virtualized hardware — this repository is **not** a web application.
 
-> **Naming Note:** Canonical project branding is **ABANTO-KERNEL (AK)**. Existing Rust ABI/crate identifiers (`Auk*`, `AUK_*`, `auk-*`) are intentionally preserved during Wave 0 for API/ABI stability until an explicitly authorized contract wave.
+> **Naming Note:** Canonical project branding is **ABANTO-KERNEL (AK)**. Existing Rust ABI/crate identifiers (`Abanto*`, `ABANTO_*`, `abanto-*`) are intentionally preserved during Wave 0 for API/ABI stability until an explicitly authorized contract wave.
 
 ## Honest Implementation Status
 
@@ -16,7 +16,7 @@
 | Wave 0 | Monorepo Git baseline, pinned `nightly-2026-12-30` toolchain, hardened CI, evidence-based auditors, alias parity, AK docs | **COMPLETE (Pending independent Wave 0 audit)** |
 | Phase 2 | Bootable kernel core (`x86_64` + multi-arch HAL entry contracts) | **NOT IMPLEMENTED** *(NOT AUTHORIZED)* |
 | Phase 3 | Universal HAL (`CPU`, `Memory`, `Interrupt`, `Timer`, `DMA`, `PCI/DT/ACPI`, `Platform`, `Device`) | **NOT IMPLEMENTED** |
-| Phase 4 | Independent `ABANTO-OS` (services, AUK-VFS / AFS, networking, package manager) | **NOT IMPLEMENTED** |
+| Phase 4 | Independent `ABANTO-OS` (services, ABANTO-VFS / AFS, networking, package manager) | **NOT IMPLEMENTED** |
 | Phase 5 | Independent `ABANTO-CLI` (shell, commands, scripting, recovery console) | **NOT IMPLEMENTED** |
 | Phase 6 | Independent `ASUTRA-GUI` (display, renderer, compositor, window manager) | **NOT IMPLEMENTED** |
 | Phase 7 | Full `AArch64` and `RISC-V 64` runtime parity | **NOT IMPLEMENTED** |

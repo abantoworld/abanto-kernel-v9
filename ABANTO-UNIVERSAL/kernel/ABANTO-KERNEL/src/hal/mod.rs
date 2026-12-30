@@ -10,7 +10,11 @@
 //! backends live under `arch/{x86_64,aarch64,riscv64}` inside the same single
 //! `abanto-kernel` crate (never separate kernel forks).
 
-use auk_kernel_abi::{AukArchId, AukKernelError};
+pub mod bus;
+pub mod discovery;
+pub mod dma;
+
+use abanto_kernel_abi::{AbantoArchId, AbantoKernelError};
 
 /// Supported physical/virtual page translation granules across all target
 /// architectures and resource-constrained platforms.
@@ -100,8 +104,8 @@ pub enum DeviceProfileHint {
 /// Static capabilities advertised by an architecture HAL backend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArchDescriptor {
-    /// Canonical `auk-kernel-abi` architecture identifier.
-    pub arch_id: AukArchId,
+    /// Canonical `abanto-kernel-abi` architecture identifier.
+    pub arch_id: AbantoArchId,
     /// Short lowercase architecture name (e.g., `"x86_64"`).
     pub name: &'static str,
     /// Default base page granule used on this target.
@@ -148,7 +152,7 @@ impl ArchDescriptor {
 /// Low-level CPU control contract implemented by each architecture backend.
 pub trait CpuHal {
     /// Returns the hardware architecture identifier.
-    fn arch_id(&self) -> AukArchId;
+    fn arch_id(&self) -> AbantoArchId;
 
     /// Returns the logical identifier of the executing CPU core.
     fn current_cpu_id(&self) -> u32;
@@ -181,7 +185,7 @@ pub trait InterruptHal {
     fn disable_local(&mut self);
 
     /// Acknowledges completion of hardware interrupt vector `irq`.
-    fn end_of_interrupt(&mut self, irq: u32) -> Result<(), AukKernelError>;
+    fn end_of_interrupt(&mut self, irq: u32) -> Result<(), AbantoKernelError>;
 }
 
 /// Low-level monotonic clock and tick timer contract.
@@ -190,23 +194,23 @@ pub trait TimerHal {
     fn monotonic_ns(&self) -> u64;
 
     /// Programs a one-shot timer event `delta_ns` nanoseconds from now.
-    fn arm_oneshot_ns(&mut self, delta_ns: u64) -> Result<(), AukKernelError>;
+    fn arm_oneshot_ns(&mut self, delta_ns: u64) -> Result<(), AbantoKernelError>;
 }
 
 /// Low-level early diagnostic console contract (UART/serial/recovery output).
 pub trait ConsoleHal {
     /// Writes a bounded UTF-8/ASCII byte slice to the early console and returns
     /// the number of bytes emitted.
-    fn write_bytes(&mut self, data: &[u8]) -> Result<usize, AukKernelError>;
+    fn write_bytes(&mut self, data: &[u8]) -> Result<usize, AbantoKernelError>;
 }
 
 /// Low-level platform power and thermal transition contract.
 pub trait PowerThermalHal {
     /// Requests a graceful platform reboot via firmware/PSCI/SBI/reset vector.
-    fn reboot(&mut self) -> Result<(), AukKernelError>;
+    fn reboot(&mut self) -> Result<(), AbantoKernelError>;
 
     /// Requests a graceful platform power-off.
-    fn power_off(&mut self) -> Result<(), AukKernelError>;
+    fn power_off(&mut self) -> Result<(), AbantoKernelError>;
 }
 
 #[cfg(test)]

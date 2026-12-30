@@ -5,10 +5,10 @@
 
 //! Architecture-neutral physical memory map validation and accounting.
 //!
-//! Operates exclusively on borrowed `&[AukMemoryRegion]` slices parameterized by
+//! Operates exclusively on borrowed `&[AbantoMemoryRegion]` slices parameterized by
 //! [`PageGranule`], eliminating hardcoded 4 KiB assumptions and heap allocation.
 
-use auk_kernel_abi::{AukMemoryKind, AukMemoryRegion};
+use abanto_kernel_abi::{AbantoMemoryKind, AbantoMemoryRegion};
 
 use crate::hal::PageGranule;
 
@@ -25,7 +25,7 @@ pub enum MemoryMapError {
     UnalignedUsableRegion,
     /// Two memory regions overlapped in physical address space.
     OverlappingRegions,
-    /// A region carried an unrecognized [`AukMemoryKind`] discriminant.
+    /// A region carried an unrecognized [`AbantoMemoryKind`] discriminant.
     InvalidRegionKind,
 }
 
@@ -34,17 +34,17 @@ pub enum MemoryMapError {
 pub struct MemoryMapSummary {
     /// Total valid region descriptor count.
     pub region_count: usize,
-    /// Bytes classified as [`AukMemoryKind::Usable`].
+    /// Bytes classified as [`AbantoMemoryKind::Usable`].
     pub usable_bytes: u64,
-    /// Bytes classified as [`AukMemoryKind::BootReclaimable`].
+    /// Bytes classified as [`AbantoMemoryKind::BootReclaimable`].
     pub reclaimable_bytes: u64,
-    /// Bytes classified as [`AukMemoryKind::PlatformReserved`].
+    /// Bytes classified as [`AbantoMemoryKind::PlatformReserved`].
     pub reserved_bytes: u64,
-    /// Bytes classified as [`AukMemoryKind::KernelImage`].
+    /// Bytes classified as [`AbantoMemoryKind::KernelImage`].
     pub kernel_image_bytes: u64,
-    /// Bytes classified as [`AukMemoryKind::Framebuffer`].
+    /// Bytes classified as [`AbantoMemoryKind::Framebuffer`].
     pub framebuffer_bytes: u64,
-    /// Bytes classified as [`AukMemoryKind::Defective`].
+    /// Bytes classified as [`AbantoMemoryKind::Defective`].
     pub defective_bytes: u64,
     /// Highest exclusive physical address observed across all regions.
     pub max_phys_end: u64,
@@ -63,16 +63,16 @@ impl MemoryMapSummary {
     }
 }
 
-/// Parses a raw `AukMemoryRegion::kind` discriminant without unsafe transmutes.
+/// Parses a raw `AbantoMemoryRegion::kind` discriminant without unsafe transmutes.
 #[inline]
-pub const fn parse_memory_kind(raw: u32) -> Result<AukMemoryKind, MemoryMapError> {
+pub const fn parse_memory_kind(raw: u32) -> Result<AbantoMemoryKind, MemoryMapError> {
     match raw {
-        1 => Ok(AukMemoryKind::Usable),
-        2 => Ok(AukMemoryKind::BootReclaimable),
-        3 => Ok(AukMemoryKind::PlatformReserved),
-        4 => Ok(AukMemoryKind::KernelImage),
-        5 => Ok(AukMemoryKind::Framebuffer),
-        6 => Ok(AukMemoryKind::Defective),
+        1 => Ok(AbantoMemoryKind::Usable),
+        2 => Ok(AbantoMemoryKind::BootReclaimable),
+        3 => Ok(AbantoMemoryKind::PlatformReserved),
+        4 => Ok(AbantoMemoryKind::KernelImage),
+        5 => Ok(AbantoMemoryKind::Framebuffer),
+        6 => Ok(AbantoMemoryKind::Defective),
         _ => Err(MemoryMapError::InvalidRegionKind),
     }
 }
@@ -83,7 +83,7 @@ pub const fn parse_memory_kind(raw: u32) -> Result<AukMemoryKind, MemoryMapError
 /// Adjacent intervals (`[a, b)` and `[b, c)`) are accepted. Strictly
 /// overlapping ranges (`a_start < b_end && b_start < a_end`) are rejected.
 pub fn validate_memory_regions(
-    regions: &[AukMemoryRegion],
+    regions: &[AbantoMemoryRegion],
     granule: PageGranule,
 ) -> Result<MemoryMapSummary, MemoryMapError> {
     if regions.is_empty() {
@@ -107,7 +107,7 @@ pub fn validate_memory_regions(
             .ok_or(MemoryMapError::AddressOverflow)?;
         let kind = parse_memory_kind(r.kind)?;
 
-        if matches!(kind, AukMemoryKind::Usable)
+        if matches!(kind, AbantoMemoryKind::Usable)
             && (!granule.is_aligned(r.phys_start) || !granule.is_aligned(r.byte_len))
         {
             return Err(MemoryMapError::UnalignedUsableRegion);
@@ -127,37 +127,37 @@ pub fn validate_memory_regions(
         }
 
         match kind {
-            AukMemoryKind::Usable => {
+            AbantoMemoryKind::Usable => {
                 summary.usable_bytes = summary
                     .usable_bytes
                     .checked_add(r.byte_len)
                     .ok_or(MemoryMapError::AddressOverflow)?;
             }
-            AukMemoryKind::BootReclaimable => {
+            AbantoMemoryKind::BootReclaimable => {
                 summary.reclaimable_bytes = summary
                     .reclaimable_bytes
                     .checked_add(r.byte_len)
                     .ok_or(MemoryMapError::AddressOverflow)?;
             }
-            AukMemoryKind::PlatformReserved => {
+            AbantoMemoryKind::PlatformReserved => {
                 summary.reserved_bytes = summary
                     .reserved_bytes
                     .checked_add(r.byte_len)
                     .ok_or(MemoryMapError::AddressOverflow)?;
             }
-            AukMemoryKind::KernelImage => {
+            AbantoMemoryKind::KernelImage => {
                 summary.kernel_image_bytes = summary
                     .kernel_image_bytes
                     .checked_add(r.byte_len)
                     .ok_or(MemoryMapError::AddressOverflow)?;
             }
-            AukMemoryKind::Framebuffer => {
+            AbantoMemoryKind::Framebuffer => {
                 summary.framebuffer_bytes = summary
                     .framebuffer_bytes
                     .checked_add(r.byte_len)
                     .ok_or(MemoryMapError::AddressOverflow)?;
             }
-            AukMemoryKind::Defective => {
+            AbantoMemoryKind::Defective => {
                 summary.defective_bytes = summary
                     .defective_bytes
                     .checked_add(r.byte_len)
@@ -178,8 +178,8 @@ pub fn validate_memory_regions(
 mod tests {
     use super::*;
 
-    fn reg(phys_start: u64, byte_len: u64, kind: AukMemoryKind) -> AukMemoryRegion {
-        AukMemoryRegion {
+    fn reg(phys_start: u64, byte_len: u64, kind: AbantoMemoryKind) -> AbantoMemoryRegion {
+        AbantoMemoryRegion {
             phys_start,
             byte_len,
             kind: kind as u32,
@@ -190,10 +190,10 @@ mod tests {
     #[test]
     fn accepts_adjacent_valid_regions_and_sums_correctly() {
         let map = [
-            reg(0x0000_0000, 0x0010_0000, AukMemoryKind::PlatformReserved),
-            reg(0x0010_0000, 0x0020_0000, AukMemoryKind::KernelImage),
-            reg(0x0030_0000, 0x00D0_0000, AukMemoryKind::Usable),
-            reg(0x0100_0000, 0x0004_0000, AukMemoryKind::BootReclaimable),
+            reg(0x0000_0000, 0x0010_0000, AbantoMemoryKind::PlatformReserved),
+            reg(0x0010_0000, 0x0020_0000, AbantoMemoryKind::KernelImage),
+            reg(0x0030_0000, 0x00D0_0000, AbantoMemoryKind::Usable),
+            reg(0x0100_0000, 0x0004_0000, AbantoMemoryKind::BootReclaimable),
         ];
         let summary = validate_memory_regions(&map, PageGranule::K4).expect("valid map");
         assert_eq!(summary.region_count, 4);
@@ -212,14 +212,14 @@ mod tests {
         );
         assert_eq!(
             validate_memory_regions(
-                &[reg(0x1000, 0, AukMemoryKind::Usable)],
+                &[reg(0x1000, 0, AbantoMemoryKind::Usable)],
                 PageGranule::K4
             ),
             Err(MemoryMapError::ZeroLengthRegion)
         );
         assert_eq!(
             validate_memory_regions(
-                &[reg(u64::MAX - 0xFFF, 0x2000, AukMemoryKind::PlatformReserved)],
+                &[reg(u64::MAX - 0xFFF, 0x2000, AbantoMemoryKind::PlatformReserved)],
                 PageGranule::K4
             ),
             Err(MemoryMapError::AddressOverflow)
@@ -227,8 +227,8 @@ mod tests {
         assert_eq!(
             validate_memory_regions(
                 &[
-                    reg(0x1000, 0x4000, AukMemoryKind::Usable),
-                    reg(0x3000, 0x4000, AukMemoryKind::KernelImage),
+                    reg(0x1000, 0x4000, AbantoMemoryKind::Usable),
+                    reg(0x3000, 0x4000, AbantoMemoryKind::KernelImage),
                 ],
                 PageGranule::K4
             ),
@@ -236,7 +236,7 @@ mod tests {
         );
         assert_eq!(
             validate_memory_regions(
-                &[AukMemoryRegion {
+                &[AbantoMemoryRegion {
                     phys_start: 0x1000,
                     byte_len: 0x1000,
                     kind: 99,
@@ -247,7 +247,7 @@ mod tests {
             Err(MemoryMapError::InvalidRegionKind)
         );
         // 4 KiB-aligned usable region is rejected under 64 KiB granule, accepted under NoMmu.
-        let r4k = [reg(0x1000, 0x1000, AukMemoryKind::Usable)];
+        let r4k = [reg(0x1000, 0x1000, AbantoMemoryKind::Usable)];
         assert_eq!(
             validate_memory_regions(&r4k, PageGranule::K64),
             Err(MemoryMapError::UnalignedUsableRegion)

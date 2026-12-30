@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Project: ABANTO UNIVERSAL KERNEL V9.0 (AUK)
-// Contract: auk-driver-api v1.1.0
+// Project: ABANTO UNIVERSAL KERNEL V9.0 (AK)
+// Contract: abanto-driver-api v1.1.0
 // Phase: Phase 1 / Canonical V9 Contract Hardening
 // Status: CONTRACT AUTHORED (Driver runtime implementations scheduled for Phase 3 & Phase 8)
 
@@ -11,19 +11,19 @@
 
 use core::mem::{align_of, size_of};
 
-pub use auk_ipc_protocol::AukEndpointId;
-pub use auk_kernel_abi::{AukArchId, AukCapToken};
+pub use abanto_ipc_protocol::AbantoEndpointId;
+pub use abanto_kernel_abi::{AbantoArchId, AbantoCapToken};
 
 /// Major version of the universal driver API contract.
-pub const AUK_DRIVER_API_MAJOR: u16 = 1;
+pub const ABANTO_DRIVER_API_MAJOR: u16 = 1;
 
 /// Minor version of the universal driver API contract.
-pub const AUK_DRIVER_API_MINOR: u16 = 1;
+pub const ABANTO_DRIVER_API_MINOR: u16 = 1;
 
 /// Supported independent driver categories in ABANTO-DRIVERS.
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AukDriverCategory {
+pub enum AbantoDriverCategory {
     /// Hardware graphics accelerator driver.
     Gpu = 1,
     /// Display controller and modesetting driver.
@@ -61,26 +61,26 @@ pub enum AukDriverCategory {
 /// Fault-isolation execution domain for a driver module.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AukDriverIsolation {
+pub enum AbantoDriverIsolation {
     /// Preferred mode: isolated user-space protection domain communicating via IPC.
     IsolatedDomain = 0,
     /// Restricted early-boot HAL module required before user domains start.
     EarlyHalModule = 1,
 }
 
-/// Static declaration block embedded inside every loadable AUK driver module (v1.0 compat, 32 bytes).
+/// Static declaration block embedded inside every loadable ABANTO driver module (v1.0 compat, 32 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AukDriverManifest {
-    /// Magic identifier ("AUKD").
+pub struct AbantoDriverManifest {
+    /// Magic identifier ("ABND").
     pub magic: u32,
-    /// Expected `auk-driver-api` major version.
+    /// Expected `abanto-driver-api` major version.
     pub api_major: u16,
-    /// Expected `auk-driver-api` minor version.
+    /// Expected `abanto-driver-api` minor version.
     pub api_minor: u16,
-    /// Driver category (`AukDriverCategory`).
+    /// Driver category (`AbantoDriverCategory`).
     pub category: u16,
-    /// Isolation domain (`AukDriverIsolation`).
+    /// Isolation domain (`AbantoDriverIsolation`).
     pub isolation: u8,
     /// Target architecture bitmask (bit 0 = x86_64, bit 1 = AArch64, bit 2 = RISC-V 64).
     pub arch_mask: u8,
@@ -95,7 +95,7 @@ pub struct AukDriverManifest {
 /// Hardware bus binding mechanism supported beyond PCI vendor/device IDs (ARM/RISC-V SoCs).
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AukBusMatchKind {
+pub enum AbantoBusMatchKind {
     /// Virtual or platform-generic software/paravirt device (`virtio`, framebuffer).
     GenericPlatform = 0,
     /// PCI / PCIe vendor + device + class triplet.
@@ -109,8 +109,8 @@ pub enum AukBusMatchKind {
 /// Architecture-neutral bus matching record for multi-arch driver binding (32 bytes, zero padding).
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AukPlatformBusMatch {
-    /// Match classification (`AukBusMatchKind`).
+pub struct AbantoPlatformBusMatch {
+    /// Match classification (`AbantoBusMatchKind`).
     pub match_kind: u16,
     /// Reserved alignment flags (must be zero in v1.1).
     pub flags: u16,
@@ -129,7 +129,7 @@ pub struct AukPlatformBusMatch {
 /// Direction of a DMA buffer transfer verified through the HAL.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AukDmaDirection {
+pub enum AbantoDmaDirection {
     /// Host memory to hardware peripheral.
     ToDevice = 0,
     /// Hardware peripheral to host memory.
@@ -141,14 +141,14 @@ pub enum AukDmaDirection {
 /// Bounded DMA buffer descriptor exchanged with the HAL DMA subsystem.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AukDmaBufferDesc {
+pub struct AbantoDmaBufferDesc {
     /// I/O virtual address programmed into the device (never an unchecked raw pointer).
     pub io_addr: u64,
     /// Length of the mapped DMA buffer in bytes.
     pub byte_len: u64,
     /// Capability token proving ownership of this device DMA window.
-    pub window_cap: AukCapToken,
-    /// Transfer direction (`AukDmaDirection`).
+    pub window_cap: AbantoCapToken,
+    /// Transfer direction (`AbantoDmaDirection`).
     pub direction: u8,
     /// Reserved alignment padding.
     pub reserved: [u8; 7],
@@ -157,12 +157,12 @@ pub struct AukDmaBufferDesc {
 /// Legacy v1.0 fault report delivered to the supervisor when an isolated driver exits unexpectedly.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AukDriverFaultReport {
+pub struct AbantoDriverFaultReport {
     /// Driver endpoint that terminated or became unresponsive.
-    pub driver_endpoint: AukEndpointId,
+    pub driver_endpoint: AbantoEndpointId,
     /// Fault code reported by kernel isolation layer.
     pub fault_code: u32,
-    /// Legacy 32-bit truncated instruction pointer (use [`AukDriverFaultReportV2`] for full 64-bit).
+    /// Legacy 32-bit truncated instruction pointer (use [`AbantoDriverFaultReportV2`] for full 64-bit).
     pub fault_ip: u32,
     /// Monotonic timestamp (nanoseconds) when the fault occurred.
     pub timestamp_ns: u64,
@@ -171,9 +171,9 @@ pub struct AukDriverFaultReport {
 /// Canonical 64-bit driver fault report preventing `fault_ip` truncation across `x86_64`, `AArch64`, and `RISC-V 64`.
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AukDriverFaultReportV2 {
+pub struct AbantoDriverFaultReportV2 {
     /// Driver endpoint that terminated or became unresponsive.
-    pub driver_endpoint: AukEndpointId,
+    pub driver_endpoint: AbantoEndpointId,
     /// Fault code reported by kernel isolation layer.
     pub fault_code: u32,
     /// Reserved flags/subcode field (0 in v1.1).
@@ -185,13 +185,13 @@ pub struct AukDriverFaultReportV2 {
 }
 
 // Compile-time wire layout assertions.
-const _: [(); 32] = [(); size_of::<AukDriverManifest>()];
-const _: [(); 32] = [(); size_of::<AukPlatformBusMatch>()];
-const _: [(); 8] = [(); align_of::<AukPlatformBusMatch>()];
-const _: [(); 32] = [(); size_of::<AukDmaBufferDesc>()];
-const _: [(); 24] = [(); size_of::<AukDriverFaultReport>()];
-const _: [(); 32] = [(); size_of::<AukDriverFaultReportV2>()];
-const _: [(); 8] = [(); align_of::<AukDriverFaultReportV2>()];
+const _: [(); 32] = [(); size_of::<AbantoDriverManifest>()];
+const _: [(); 32] = [(); size_of::<AbantoPlatformBusMatch>()];
+const _: [(); 8] = [(); align_of::<AbantoPlatformBusMatch>()];
+const _: [(); 32] = [(); size_of::<AbantoDmaBufferDesc>()];
+const _: [(); 24] = [(); size_of::<AbantoDriverFaultReport>()];
+const _: [(); 32] = [(); size_of::<AbantoDriverFaultReportV2>()];
+const _: [(); 8] = [(); align_of::<AbantoDriverFaultReportV2>()];
 
 #[cfg(test)]
 mod tests {
@@ -199,14 +199,14 @@ mod tests {
 
     #[test]
     fn fault_report_v2_preserves_full_64bit_ip() {
-        let rep = AukDriverFaultReportV2 {
-            driver_endpoint: AukEndpointId(9),
+        let rep = AbantoDriverFaultReportV2 {
+            driver_endpoint: AbantoEndpointId(9),
             fault_code: 0xDEAD,
             fault_flags: 0,
             fault_ip: 0xFFFF_8000_0040_1234,
             timestamp_ns: 123_456,
         };
         assert_eq!(rep.fault_ip >> 32, 0xFFFF_8000);
-        assert_eq!(size_of::<AukDriverFaultReportV2>(), 32);
+        assert_eq!(size_of::<AbantoDriverFaultReportV2>(), 32);
     }
 }

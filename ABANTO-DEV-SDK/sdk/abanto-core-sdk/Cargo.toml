@@ -1,0 +1,15 @@
+[package]
+name = "abanto-core-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Core #![no_std] SDK for ABANTO Universal Kernel v9.0 using versioned contracts only"
+
+[dependencies]
+abanto-ipc-protocol = { path = "../../../ABANTO-UNIVERSAL/contracts/ipc-protocol" }
+abanto-kernel-abi = { path = "../../../ABANTO-UNIVERSAL/contracts/kernel-abi" }
+
+[lints]
+workspace = true

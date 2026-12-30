@@ -1,5 +1,5 @@
 [package]
-name = "auk-sdk-compat-suite"
+name = "abanto-sdk-compat-suite"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,10 +8,10 @@ authors.workspace = true
 description = "Contract version, binary layout, and cross-SDK compatibility tests for ABANTO-DEV-SDK"
 
 [dependencies]
-auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
-auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
-auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
-auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }
+abanto-core-sdk = { path = "../../sdk/abanto-core-sdk" }
+abanto-app-sdk = { path = "../../sdk/abanto-app-sdk" }
+abanto-gui-sdk = { path = "../../sdk/abanto-gui-sdk" }
+abanto-driver-sdk = { path = "../../sdk/abanto-driver-sdk" }
 
 [dev-dependencies]
 example-hello-world = { path = "../../examples/hello-world" }

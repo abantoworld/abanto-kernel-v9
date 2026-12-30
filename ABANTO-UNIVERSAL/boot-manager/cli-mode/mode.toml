@@ -1,0 +1,8 @@
+# ABANTO-KERNEL v9.0 — Hardware Bootstrap Mode Profile: CLI Mode (Mode 1)
+mode = "cli-mode"
+boot_mode_id = 1
+loads_kernel_akb8 = true
+loads_os_aos8 = true
+loads_gui_aui8 = false
+requires_framebuffer = false
+enable_early_diag = true

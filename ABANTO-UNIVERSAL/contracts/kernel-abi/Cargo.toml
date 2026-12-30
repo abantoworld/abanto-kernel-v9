@@ -1,5 +1,5 @@
 [package]
-name = "auk-kernel-abi"
+name = "abanto-kernel-abi"
 version = "1.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ authors.workspace = true
 description = "Original versioned #![no_std] kernel ABI contract for ABANTO Universal Kernel v9.0"
 
 [dependencies]
-auk-ipc-protocol = { path = "../ipc-protocol" }
+abanto-ipc-protocol = { path = "../ipc-protocol" }
 
 [lints]
 workspace = true

@@ -5,4 +5,4 @@ edition = "2021"
 description = "Starter #![no_std] ASUTRA-GUI application template for ABANTO-DEV-SDK"
 
 [dependencies]
-auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
+abanto-gui-sdk = { path = "../../sdk/abanto-gui-sdk" }

@@ -28,7 +28,7 @@ const NAV_ITEMS: { id: WorkspaceTab; label: string }[] = [
 
 const DEFAULT_FILE: Record<RepoId, string> = {
   universal: 'contracts/ipc-protocol/src/lib.rs',
-  sdk: 'sdk/auk-core-sdk/src/lib.rs',
+  sdk: 'sdk/abanto-core-sdk/src/lib.rs',
 };
 
 export default function App() {

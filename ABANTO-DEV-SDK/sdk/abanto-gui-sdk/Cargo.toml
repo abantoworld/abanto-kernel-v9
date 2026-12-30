@@ -1,0 +1,15 @@
+[package]
+name = "abanto-gui-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ASUTRA-GUI #![no_std] SDK using abanto-gui-api and abanto-ipc-protocol contracts only"
+
+[dependencies]
+abanto-core-sdk = { path = "../abanto-core-sdk" }
+abanto-gui-api = { path = "../../../ABANTO-UNIVERSAL/contracts/gui-api" }
+
+[lints]
+workspace = true

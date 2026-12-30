@@ -13,6 +13,9 @@ members = [
     "contracts/os-api",
     "contracts/gui-api",
 
+    # Hardware Bootstrap Layer (Independent — depends ONLY on abanto-kernel-abi)
+    "boot-manager",
+
     # Independent Core 01: Kernel (Phase 2 & 3 — Skeleton Only / NOT IMPLEMENTED)
     "kernel/ABANTO-KERNEL",
 
@@ -30,7 +33,7 @@ members = [
 ]
 
 # Note: kernel/ABANTO-KERNEL must be built for bare-metal targets
-# (e.g., tools/build/targets/x86_64-auk-none.json) with `-Z build-std=core,compiler_builtins`.
+# (e.g., tools/build/targets/x86_64-abanto-none.json) with `-Z build-std=core,compiler_builtins`.
 # Contract crates are pure #![no_std] and have zero external or host-OS dependencies.
 
 [workspace.package]
@@ -46,6 +49,7 @@ unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

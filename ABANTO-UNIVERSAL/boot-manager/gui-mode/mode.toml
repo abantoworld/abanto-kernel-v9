@@ -1,0 +1,10 @@
+# ABANTO-KERNEL v9.0 — Hardware Bootstrap Mode Profile: GUI & Direct GUI Mode (Modes 3 & 4)
+mode = "gui-mode"
+boot_mode_id = 4
+direct_gui_mode_id = 5
+loads_kernel_akb8 = true
+loads_os_aos8_in_mode3 = true
+loads_os_aos8_in_mode4 = false
+loads_gui_aui8 = true
+requires_framebuffer = true
+enable_early_diag = true

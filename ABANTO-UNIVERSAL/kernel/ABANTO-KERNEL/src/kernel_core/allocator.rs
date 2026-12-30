@@ -13,7 +13,7 @@
 //! - Dynamic heaps (`vec`, buffers, scene graphs) execute exclusively in Ring-3
 //!   (`abanto-os.aos`, `asutra-gui.aui`, drivers, apps) over PMM-granted frames.
 
-use auk_kernel_abi::{AukMemoryKind, AukMemoryRegion};
+use abanto_kernel_abi::{AbantoMemoryKind, AbantoMemoryRegion};
 
 use crate::hal::PageGranule;
 
@@ -46,7 +46,7 @@ pub enum AllocError {
     ZeroSize,
     /// Requested alignment was zero or not a power of two.
     InvalidAlignment,
-    /// Provided physical region is not [`AukMemoryKind::Usable`] or overflows `u64`.
+    /// Provided physical region is not [`AbantoMemoryKind::Usable`] or overflows `u64`.
     InvalidBackingRegion,
     /// Insufficient remaining capacity to satisfy the allocation request.
     OutOfMemory,
@@ -75,7 +75,7 @@ pub trait KernelAllocatorContract {
 
 /// Deterministic, zero-`unsafe`, overflow-safe early-boot physical frame cursor.
 ///
-/// Allocates strictly upward inside a single validated `AukMemoryKind::Usable`
+/// Allocates strictly upward inside a single validated `AbantoMemoryKind::Usable`
 /// region aligned to the configured [`PageGranule`]. Intended for early page
 /// table and boot metadata reservation before any heap exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,10 +90,10 @@ pub struct BumpFrameCursor {
 impl BumpFrameCursor {
     /// Creates a new bump cursor backed by a single `Usable` memory region.
     pub const fn from_usable_region(
-        region: AukMemoryRegion,
+        region: AbantoMemoryRegion,
         granule: PageGranule,
     ) -> Result<Self, AllocError> {
-        if region.kind != (AukMemoryKind::Usable as u32) || region.byte_len == 0 {
+        if region.kind != (AbantoMemoryKind::Usable as u32) || region.byte_len == 0 {
             return Err(AllocError::InvalidBackingRegion);
         }
         let end = match region.phys_start.checked_add(region.byte_len) {
@@ -192,11 +192,11 @@ impl KernelAllocatorContract for BumpFrameCursor {
 mod tests {
     use super::*;
 
-    fn usable(phys_start: u64, byte_len: u64) -> AukMemoryRegion {
-        AukMemoryRegion {
+    fn usable(phys_start: u64, byte_len: u64) -> AbantoMemoryRegion {
+        AbantoMemoryRegion {
             phys_start,
             byte_len,
-            kind: AukMemoryKind::Usable as u32,
+            kind: AbantoMemoryKind::Usable as u32,
             flags: 0,
         }
     }
@@ -233,10 +233,10 @@ mod tests {
 
     #[test]
     fn rejects_non_usable_or_misaligned_backing_regions() {
-        let reserved = AukMemoryRegion {
+        let reserved = AbantoMemoryRegion {
             phys_start: 0x10_0000,
             byte_len: 0x4000,
-            kind: AukMemoryKind::PlatformReserved as u32,
+            kind: AbantoMemoryKind::PlatformReserved as u32,
             flags: 0,
         };
         assert_eq!(

@@ -5,11 +5,17 @@
 
 //! Strict architecture-neutral boot handoff validation.
 //!
-//! Validates firmware-provided [`AukBootDescriptor`] values prior to entering
+//! Validates firmware-provided [`AbantoBootDescriptor`] values prior to entering
 //! architecture-specific bring-up. Preserves the exact 64-byte v1.0 wire layout.
 
-use auk_kernel_abi::{
-    AukArchId, AukBootDescriptor, AukBootMode, AUK_BOOT_MAGIC, AUK_KERNEL_ABI_MAJOR,
+pub mod bootstrap;
+pub mod entry;
+
+pub use bootstrap::{bootstrap_kernel, BootstrapError, BootstrappedKernel};
+pub use entry::{verify_three_binary_launch, ThreeBinaryLaunchPlan};
+
+use abanto_kernel_abi::{
+    AbantoArchId, AbantoBootDescriptor, AbantoBootMode, ABANTO_BOOT_MAGIC, ABANTO_KERNEL_ABI_MAJOR,
 };
 
 use crate::arch::descriptor_for;
@@ -18,13 +24,13 @@ use crate::hal::ArchDescriptor;
 /// Errors emitted during strict boot handoff validation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BootHandoffError {
-    /// `magic` did not match `AUK_BOOT_MAGIC`.
+    /// `magic` did not match `ABANTO_BOOT_MAGIC`.
     InvalidMagic,
-    /// `abi_major` did not match `AUK_KERNEL_ABI_MAJOR`.
+    /// `abi_major` did not match `ABANTO_KERNEL_ABI_MAJOR`.
     IncompatibleAbiMajor,
-    /// `arch_id` was not a recognized [`AukArchId`].
+    /// `arch_id` was not a recognized [`AbantoArchId`].
     UnsupportedArch,
-    /// `boot_mode` was not a recognized [`AukBootMode`].
+    /// `boot_mode` was not a recognized [`AbantoBootMode`].
     InvalidBootMode,
     /// `reserved` was non-zero (violates v1.0 handoff contract).
     NonZeroReserved,
@@ -34,15 +40,15 @@ pub enum BootHandoffError {
     InconsistentFramebuffer,
 }
 
-/// Validated, architecture-neutral boot metadata produced from [`AukBootDescriptor`].
+/// Validated, architecture-neutral boot metadata produced from [`AbantoBootDescriptor`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValidatedBootInfo {
     /// Validated architecture identifier.
-    pub arch_id: AukArchId,
+    pub arch_id: AbantoArchId,
     /// Static descriptor for the boot architecture.
     pub arch: ArchDescriptor,
     /// Validated requested boot personality.
-    pub boot_mode: AukBootMode,
+    pub boot_mode: AbantoBootMode,
     /// Optional logical CPU count hint reported by firmware.
     pub logical_cpu_hint: u32,
     /// True when the firmware supplied a linear framebuffer base + non-zero dims.
@@ -51,39 +57,39 @@ pub struct ValidatedBootInfo {
     pub has_platform_table: bool,
 }
 
-/// Parses raw `AukBootDescriptor::arch_id` without unsafe transmutes.
+/// Parses raw `AbantoBootDescriptor::arch_id` without unsafe transmutes.
 #[inline]
-pub const fn parse_arch_id(raw: u16) -> Result<AukArchId, BootHandoffError> {
+pub const fn parse_arch_id(raw: u16) -> Result<AbantoArchId, BootHandoffError> {
     match raw {
-        1 => Ok(AukArchId::X86_64),
-        2 => Ok(AukArchId::AArch64),
-        3 => Ok(AukArchId::RiscV64),
+        1 => Ok(AbantoArchId::X86_64),
+        2 => Ok(AbantoArchId::AArch64),
+        3 => Ok(AbantoArchId::RiscV64),
         _ => Err(BootHandoffError::UnsupportedArch),
     }
 }
 
-/// Parses raw `AukBootDescriptor::boot_mode` without unsafe transmutes.
+/// Parses raw `AbantoBootDescriptor::boot_mode` without unsafe transmutes.
 #[inline]
-pub const fn parse_boot_mode(raw: u16) -> Result<AukBootMode, BootHandoffError> {
+pub const fn parse_boot_mode(raw: u16) -> Result<AbantoBootMode, BootHandoffError> {
     match raw {
-        0 => Ok(AukBootMode::MinimalKernel),
-        1 => Ok(AukBootMode::CliMode),
-        2 => Ok(AukBootMode::HeadlessMode),
-        3 => Ok(AukBootMode::RecoveryMode),
-        4 => Ok(AukBootMode::GuiMode),
-        5 => Ok(AukBootMode::DirectGuiMode),
+        0 => Ok(AbantoBootMode::MinimalKernel),
+        1 => Ok(AbantoBootMode::CliMode),
+        2 => Ok(AbantoBootMode::HeadlessMode),
+        3 => Ok(AbantoBootMode::RecoveryMode),
+        4 => Ok(AbantoBootMode::GuiMode),
+        5 => Ok(AbantoBootMode::DirectGuiMode),
         _ => Err(BootHandoffError::InvalidBootMode),
     }
 }
 
-/// Strictly validates a firmware-supplied [`AukBootDescriptor`] against v1.x invariants.
+/// Strictly validates a firmware-supplied [`AbantoBootDescriptor`] against v1.x invariants.
 pub const fn validate_boot_descriptor_strict(
-    desc: &AukBootDescriptor,
+    desc: &AbantoBootDescriptor,
 ) -> Result<ValidatedBootInfo, BootHandoffError> {
-    if desc.magic != AUK_BOOT_MAGIC {
+    if desc.magic != ABANTO_BOOT_MAGIC {
         return Err(BootHandoffError::InvalidMagic);
     }
-    if desc.abi_major != AUK_KERNEL_ABI_MAJOR {
+    if desc.abi_major != ABANTO_KERNEL_ABI_MAJOR {
         return Err(BootHandoffError::IncompatibleAbiMajor);
     }
     let arch_id = match parse_arch_id(desc.arch_id) {
@@ -127,13 +133,13 @@ pub const fn validate_boot_descriptor_strict(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auk_kernel_abi::AUK_KERNEL_ABI_MINOR;
+    use abanto_kernel_abi::ABANTO_KERNEL_ABI_MINOR;
 
-    fn sample_desc(arch_id: AukArchId, boot_mode: AukBootMode) -> AukBootDescriptor {
-        AukBootDescriptor {
-            magic: AUK_BOOT_MAGIC,
-            abi_major: AUK_KERNEL_ABI_MAJOR,
-            abi_minor: AUK_KERNEL_ABI_MINOR,
+    fn sample_desc(arch_id: AbantoArchId, boot_mode: AbantoBootMode) -> AbantoBootDescriptor {
+        AbantoBootDescriptor {
+            magic: ABANTO_BOOT_MAGIC,
+            abi_major: ABANTO_KERNEL_ABI_MAJOR,
+            abi_minor: ABANTO_KERNEL_ABI_MINOR,
             arch_id: arch_id as u16,
             boot_mode: boot_mode as u16,
             memory_map_ptr: 0x20_0000,
@@ -148,20 +154,20 @@ mod tests {
 
     #[test]
     fn validates_all_three_arches_headless_and_gui() {
-        for arch in [AukArchId::X86_64, AukArchId::AArch64, AukArchId::RiscV64] {
-            let info = validate_boot_descriptor_strict(&sample_desc(arch, AukBootMode::MinimalKernel))
+        for arch in [AbantoArchId::X86_64, AbantoArchId::AArch64, AbantoArchId::RiscV64] {
+            let info = validate_boot_descriptor_strict(&sample_desc(arch, AbantoBootMode::MinimalKernel))
                 .expect("valid minimal boot");
             assert_eq!(info.arch_id, arch);
-            assert_eq!(info.boot_mode, AukBootMode::MinimalKernel);
+            assert_eq!(info.boot_mode, AbantoBootMode::MinimalKernel);
             assert!(!info.has_framebuffer);
             assert!(info.has_platform_table);
 
             let direct_gui =
-                validate_boot_descriptor_strict(&sample_desc(arch, AukBootMode::DirectGuiMode))
+                validate_boot_descriptor_strict(&sample_desc(arch, AbantoBootMode::DirectGuiMode))
                     .expect("valid direct gui boot");
-            assert_eq!(direct_gui.boot_mode, AukBootMode::DirectGuiMode);
+            assert_eq!(direct_gui.boot_mode, AbantoBootMode::DirectGuiMode);
         }
-        let mut with_fb = sample_desc(AukArchId::AArch64, AukBootMode::GuiMode);
+        let mut with_fb = sample_desc(AbantoArchId::AArch64, AbantoBootMode::GuiMode);
         with_fb.framebuffer_phys = 0x5000_0000;
         with_fb.framebuffer_dims = (1920u64 << 32) | 1080u64;
         assert!(validate_boot_descriptor_strict(&with_fb).expect("fb ok").has_framebuffer);
@@ -169,29 +175,29 @@ mod tests {
 
     #[test]
     fn rejects_invalid_boot_handoffs() {
-        let mut d = sample_desc(AukArchId::X86_64, AukBootMode::HeadlessMode);
+        let mut d = sample_desc(AbantoArchId::X86_64, AbantoBootMode::HeadlessMode);
         d.magic = 0;
         assert_eq!(validate_boot_descriptor_strict(&d), Err(BootHandoffError::InvalidMagic));
 
-        let mut d = sample_desc(AukArchId::X86_64, AukBootMode::HeadlessMode);
+        let mut d = sample_desc(AbantoArchId::X86_64, AbantoBootMode::HeadlessMode);
         d.reserved = 1;
         assert_eq!(validate_boot_descriptor_strict(&d), Err(BootHandoffError::NonZeroReserved));
 
-        let mut d = sample_desc(AukArchId::X86_64, AukBootMode::HeadlessMode);
+        let mut d = sample_desc(AbantoArchId::X86_64, AbantoBootMode::HeadlessMode);
         d.memory_map_ptr = 0;
         assert_eq!(
             validate_boot_descriptor_strict(&d),
             Err(BootHandoffError::NullMemoryMapPointer)
         );
 
-        let mut d = sample_desc(AukArchId::X86_64, AukBootMode::GuiMode);
+        let mut d = sample_desc(AbantoArchId::X86_64, AbantoBootMode::GuiMode);
         d.framebuffer_dims = 1920u64 << 32; // phys is 0 while dims != 0
         assert_eq!(
             validate_boot_descriptor_strict(&d),
             Err(BootHandoffError::InconsistentFramebuffer)
         );
 
-        let mut d = sample_desc(AukArchId::RiscV64, AukBootMode::CliMode);
+        let mut d = sample_desc(AbantoArchId::RiscV64, AbantoBootMode::CliMode);
         d.boot_mode = 99;
         assert_eq!(validate_boot_descriptor_strict(&d), Err(BootHandoffError::InvalidBootMode));
     }

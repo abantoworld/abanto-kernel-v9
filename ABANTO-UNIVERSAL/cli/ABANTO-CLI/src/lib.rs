@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-// Project: ABANTO UNIVERSAL KERNEL V9.0 (AUK)
+// Project: ABANTO UNIVERSAL KERNEL V9.0 (AK)
 // Crate: abanto-cli (Independent Command Line Interface)
-// Phase: Phase 1 — Skeleton Only
-// Status: NOT IMPLEMENTED — Original shell, command interpreter, scripting engine, and recovery console scheduled for Phase 5.
+// Phase: Wave 2 Independent CLI — Original Structured Command Grammar
+// Status: ZERO-HEAP #![no_std] FOUNDATION — Verb-target command parser and mode authorization
+//         (interactive UART/console loop attaches once hardware entry links).
 
 //! `ABANTO-CLI` independent command-line interface crate root.
 //!
@@ -11,5 +12,8 @@
 
 #![no_std]
 
-pub use auk_ipc_protocol::{AukEndpointId, AukIpcHeader};
-pub use auk_os_api::{AukServiceRole, AukVfsNodeKind};
+pub mod command;
+
+pub use abanto_ipc_protocol::{AbantoEndpointId, AbantoIpcHeader};
+pub use abanto_os_api::{AbantoServiceRole, AbantoVfsNodeKind};
+pub use command::{parse_command, AbantoVerb, CliError, CliMode, ParsedCommand};

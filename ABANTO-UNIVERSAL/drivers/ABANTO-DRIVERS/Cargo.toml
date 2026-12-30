@@ -8,9 +8,9 @@ authors.workspace = true
 description = "ABANTO-DRIVERS universal driver framework skeleton (Phase 3 & 8 NOT IMPLEMENTED)"
 
 [dependencies]
-auk-driver-api = { path = "../../contracts/driver-api" }
-auk-kernel-abi = { path = "../../contracts/kernel-abi" }
-auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+abanto-driver-api = { path = "../../contracts/driver-api" }
+abanto-kernel-abi = { path = "../../contracts/kernel-abi" }
+abanto-ipc-protocol = { path = "../../contracts/ipc-protocol" }
 
 [lints]
 workspace = true

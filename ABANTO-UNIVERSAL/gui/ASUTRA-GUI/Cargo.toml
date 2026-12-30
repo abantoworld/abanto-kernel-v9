@@ -11,16 +11,16 @@ description = "ASUTRA-GUI (asutra-gui.aui) independent GPU-native graphical engi
 # Default enables both adapters so workspace builds verify both paths; Mode 4 images build with
 # `--no-default-features --features backend-direct-kernel` for zero ABANTO-OS dependency.
 default = ["backend-os-adapter", "backend-direct-kernel"]
-backend-os-adapter = ["dep:auk-os-api"]
-backend-direct-kernel = ["dep:auk-kernel-abi"]
+backend-os-adapter = ["dep:abanto-os-api"]
+backend-direct-kernel = ["dep:abanto-kernel-abi"]
 
 [dependencies]
 # Strict independence: GUI consumes only published GUI, IPC, kernel ABI, or optional OS contracts.
 # NEVER depend on abanto-kernel internals or require ABANTO-OS unconditionally.
-auk-gui-api = { path = "../../contracts/gui-api" }
-auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
-auk-kernel-abi = { path = "../../contracts/kernel-abi", optional = true }
-auk-os-api = { path = "../../contracts/os-api", optional = true }
+abanto-gui-api = { path = "../../contracts/gui-api" }
+abanto-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+abanto-kernel-abi = { path = "../../contracts/kernel-abi", optional = true }
+abanto-os-api = { path = "../../contracts/os-api", optional = true }
 
 [lints]
 workspace = true

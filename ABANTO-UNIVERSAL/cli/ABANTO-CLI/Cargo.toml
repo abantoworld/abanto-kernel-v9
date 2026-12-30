@@ -9,9 +9,9 @@ description = "ABANTO-CLI independent shell and recovery console skeleton (Phase
 
 [dependencies]
 # Strict independence: CLI runs headless with zero GUI dependency.
-auk-os-api = { path = "../../contracts/os-api" }
-auk-kernel-abi = { path = "../../contracts/kernel-abi" }
-auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+abanto-os-api = { path = "../../contracts/os-api" }
+abanto-kernel-abi = { path = "../../contracts/kernel-abi" }
+abanto-ipc-protocol = { path = "../../contracts/ipc-protocol" }
 
 [lints]
 workspace = true

@@ -1,0 +1,113 @@
+name: ABANTO-KERNEL v9.0 Universal CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abanto-universal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-audit:
+    name: Static Architecture, Crypto & Isolation Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run ABANTO-UNIVERSAL static & architecture audit (18 gates)
+        run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py
+
+      - name: Run ABANTO-DEV-SDK static audit
+        run: python3 ABANTO-DEV-SDK/tools/verify-sdk.py
+
+      - name: Validate check-on-pc.sh Bash syntax
+        run: bash -n ABANTO-UNIVERSAL/tools/build/check-on-pc.sh
+
+  bare-metal-build-and-qemu:
+    name: 3-Arch Nightly Build, Tests & QEMU Verification
+    needs: static-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust nightly-2026-12-30 with 3 bare-metal targets
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-30
+          components: rust-src, clippy
+          targets: x86_64-unknown-none,aarch64-unknown-none,riscv64gc-unknown-none-elf
+
+      - name: Cache Cargo registry and target outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ABANTO-UNIVERSAL/target
+          key: abanto-cargo-${{ runner.os }}-nightly-2026-12-30-${{ hashFiles('ABANTO-UNIVERSAL/Cargo.toml', 'ABANTO-UNIVERSAL/**/Cargo.toml') }}
+          restore-keys: |
+            abanto-cargo-${{ runner.os }}-nightly-2026-12-30-
+
+      - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 \
+            qemu-system-arm \
+            qemu-system-misc \
+            opensbi
+
+      - name: Prepare CI artifact & serial log directory
+        run: mkdir -p ci-artifacts/serial
+
+      - name: Run full 3-arch build & host unit test suite (check-on-pc.sh)
+        run: |
+          set -o pipefail
+          chmod +x ABANTO-UNIVERSAL/tools/build/check-on-pc.sh
+          ./ABANTO-UNIVERSAL/tools/build/check-on-pc.sh 2>&1 | tee ci-artifacts/check-on-pc.log
+
+      - name: Record QEMU/OpenSBI toolchain & collect bare-metal artifacts
+        run: |
+          {
+            echo "=== Toolchain Versions ==="
+            rustc --version
+            cargo --version
+            qemu-system-x86_64 --version | head -n 1
+            qemu-system-aarch64 --version | head -n 1
+            qemu-system-riscv64 --version | head -n 1
+            ls -l /usr/lib/riscv64-linux-gnu/opensbi/generic/fw_dynamic.bin 2>/dev/null || echo "OpenSBI fw_dynamic.bin path varies by distro"
+          } | tee ci-artifacts/serial/toolchain-status.log
+
+          if [ -d ABANTO-UNIVERSAL/target ]; then
+            find ABANTO-UNIVERSAL/target -maxdepth 3 -type f \( -name '*.akb' -o -name '*.aos' -o -name '*.aui' -o -name '*.adm' -o -name '*.aep' -o -name 'libabanto_*.rlib' \) -exec cp -f {} ci-artifacts/ \; || true
+          fi
+
+      - name: Run SDK audit with Cargo verification
+        run: python3 ABANTO-DEV-SDK/tools/verify-sdk.py --run-cargo 2>&1 | tee ci-artifacts/verify-sdk-cargo.log
+
+      - name: Upload build artifacts and serial logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: abanto-universal-ci-artifacts
+          path: ci-artifacts/
+          if-no-files-found: warn
+          retention-days: 14

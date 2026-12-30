@@ -5,13 +5,13 @@
 
 //! Capability token generation packing and monotonic rights verification.
 //!
-//! Operates directly over the existing v1.0 `AukCapToken(pub u64)` wire type
-//! without modifying `auk-ipc-protocol` or breaking ABI compatibility:
+//! Operates directly over the existing v1.0 `AbantoCapToken(pub u64)` wire type
+//! without modifying `abanto-ipc-protocol` or breaking ABI compatibility:
 //! - Lower 32 bits: slot index (`slot: u32`)
 //! - Upper 32 bits: ABA-prevention generation counter (`generation: u32`)
 
-use auk_ipc_protocol::AukCapToken;
-use auk_kernel_abi::AukCapRights;
+use abanto_ipc_protocol::AbantoCapToken;
+use abanto_kernel_abi::AbantoCapRights;
 
 /// Errors emitted by capability policy and token verification checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,13 +20,13 @@ pub enum CapPolicyError {
     InvalidToken,
     /// Provided token slot or generation did not match the live table entry.
     StaleOrMismatchedToken,
-    /// Parent capability lacked [`AukCapRights::ATTENUATE`] permission.
+    /// Parent capability lacked [`AbantoCapRights::ATTENUATE`] permission.
     AttenuationForbidden,
     /// Requested child rights exceeded the parent capability's rights.
     RightsEscalationDenied,
 }
 
-/// Unpacked ABA-safe view of a capability token stored inside `AukCapToken(u64)`.
+/// Unpacked ABA-safe view of a capability token stored inside `AbantoCapToken(u64)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CapSlotHandle {
     /// Table slot index.
@@ -36,15 +36,15 @@ pub struct CapSlotHandle {
 }
 
 impl CapSlotHandle {
-    /// Packs `(slot, generation)` into a v1.0 `AukCapToken(u64)`.
+    /// Packs `(slot, generation)` into a v1.0 `AbantoCapToken(u64)`.
     #[inline]
-    pub const fn pack(self) -> AukCapToken {
-        AukCapToken(((self.generation as u64) << 32) | (self.slot as u64))
+    pub const fn pack(self) -> AbantoCapToken {
+        AbantoCapToken(((self.generation as u64) << 32) | (self.slot as u64))
     }
 
-    /// Unpacks an `AukCapToken(u64)` and validates that its generation is non-zero.
+    /// Unpacks an `AbantoCapToken(u64)` and validates that its generation is non-zero.
     #[inline]
-    pub const fn unpack(token: AukCapToken) -> Result<Self, CapPolicyError> {
+    pub const fn unpack(token: AbantoCapToken) -> Result<Self, CapPolicyError> {
         let generation = (token.0 >> 32) as u32;
         let slot = token.0 as u32;
         if token.0 == 0 || generation == 0 {
@@ -60,17 +60,17 @@ pub struct CapTableEntry {
     /// Live generation assigned to this slot.
     pub generation: u32,
     /// Effective capability rights attached to this entry.
-    pub rights: AukCapRights,
+    pub rights: AbantoCapRights,
     /// Whether the entry is currently active (not revoked).
     pub active: bool,
 }
 
 /// Verifies that `presented` matches the active `slot_index` and live generation.
 pub const fn verify_token_match(
-    presented: AukCapToken,
+    presented: AbantoCapToken,
     slot_index: u32,
     entry: CapTableEntry,
-) -> Result<AukCapRights, CapPolicyError> {
+) -> Result<AbantoCapRights, CapPolicyError> {
     if !entry.active || entry.generation == 0 {
         return Err(CapPolicyError::StaleOrMismatchedToken);
     }
@@ -85,13 +85,13 @@ pub const fn verify_token_match(
 }
 
 /// Enforces strictly monotonic capability attenuation:
-/// - `parent` must grant [`AukCapRights::ATTENUATE`]
+/// - `parent` must grant [`AbantoCapRights::ATTENUATE`]
 /// - `requested_child` must be a subset of `parent`
 pub const fn check_rights_attenuation(
-    parent: AukCapRights,
-    requested_child: AukCapRights,
-) -> Result<AukCapRights, CapPolicyError> {
-    if (parent.0 & AukCapRights::ATTENUATE.0) == 0 {
+    parent: AbantoCapRights,
+    requested_child: AbantoCapRights,
+) -> Result<AbantoCapRights, CapPolicyError> {
+    if (parent.0 & AbantoCapRights::ATTENUATE.0) == 0 {
         return Err(CapPolicyError::AttenuationForbidden);
     }
     if !parent.is_superset_of(requested_child) {
@@ -113,18 +113,18 @@ mod tests {
         let tok = h.pack();
         assert_eq!(CapSlotHandle::unpack(tok), Ok(h));
         assert_eq!(
-            CapSlotHandle::unpack(AukCapToken::EMPTY),
+            CapSlotHandle::unpack(AbantoCapToken::EMPTY),
             Err(CapPolicyError::InvalidToken)
         );
         // Zero generation rejected even when slot is non-zero.
         assert_eq!(
-            CapSlotHandle::unpack(AukCapToken(42)),
+            CapSlotHandle::unpack(AbantoCapToken(42)),
             Err(CapPolicyError::InvalidToken)
         );
 
         let entry = CapTableEntry {
             generation: 8,
-            rights: AukCapRights::READ,
+            rights: AbantoCapRights::READ,
             active: true,
         };
         assert_eq!(
@@ -136,22 +136,22 @@ mod tests {
             generation: 8,
         }
         .pack();
-        assert_eq!(verify_token_match(live_tok, 42, entry), Ok(AukCapRights::READ));
+        assert_eq!(verify_token_match(live_tok, 42, entry), Ok(AbantoCapRights::READ));
     }
 
     #[test]
     fn monotonic_attenuation_enforced() {
-        let parent = AukCapRights(AukCapRights::READ.0 | AukCapRights::ATTENUATE.0);
+        let parent = AbantoCapRights(AbantoCapRights::READ.0 | AbantoCapRights::ATTENUATE.0);
         assert_eq!(
-            check_rights_attenuation(parent, AukCapRights::READ),
-            Ok(AukCapRights::READ)
+            check_rights_attenuation(parent, AbantoCapRights::READ),
+            Ok(AbantoCapRights::READ)
         );
         assert_eq!(
-            check_rights_attenuation(parent, AukCapRights::WRITE),
+            check_rights_attenuation(parent, AbantoCapRights::WRITE),
             Err(CapPolicyError::RightsEscalationDenied)
         );
         assert_eq!(
-            check_rights_attenuation(AukCapRights::READ, AukCapRights::READ),
+            check_rights_attenuation(AbantoCapRights::READ, AbantoCapRights::READ),
             Err(CapPolicyError::AttenuationForbidden)
         );
     }

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT_DIR"
+
+echo "==> Running ABANTO-KERNEL v9.0 static & Cargo verification..."
+python3 tools/build/verify-phase1.py --run-cargo
+
+echo "==> Running host unit tests for abanto-boot-manager (Hardware Bootstrap Layer)..."
+cargo test -p abanto-boot-manager
+
+echo "==> Running host unit tests for abanto-kernel..."
+cargo test -p abanto-kernel
+
+echo "==> Running host unit tests for abanto-drivers (Crypto, SHA3 Merkle, RS(512,480), NVMe IPC)..."
+cargo test -p abanto-drivers
+
+echo "==> Running host unit tests for abanto-os (apm hot-swap & auto-rollback)..."
+cargo test -p abanto-os
+
+echo "==> Checking ASUTRA-GUI Mode 4 (Direct Kernel, zero OS dependency)..."
+cargo check -p asutra-gui --no-default-features --features backend-direct-kernel
+
+echo "==> Checking 3-arch bare-metal boot-manager & kernel..."
+cargo check-boot-x86
+cargo check-boot-arm64
+cargo check-boot-riscv64
+cargo check-kernel-x86
+cargo check-kernel-arm64
+cargo check-kernel-riscv64
+
+echo "==> All checks complete."

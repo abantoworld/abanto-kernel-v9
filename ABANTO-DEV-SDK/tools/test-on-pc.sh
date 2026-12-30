@@ -38,19 +38,19 @@ cargo +nightly check \
   -Z json-target-spec \
   -Z build-std=core,compiler_builtins \
   -Z build-std-features=compiler-builtins-mem \
-  --target "${KERNEL_TARGETS}/x86_64-auk-none.json" \
-  -p auk-core-sdk -p auk-app-sdk -p auk-gui-sdk -p auk-driver-sdk \
+  --target "${KERNEL_TARGETS}/x86_64-abanto-none.json" \
+  -p abanto-core-sdk -p abanto-app-sdk -p abanto-gui-sdk -p abanto-driver-sdk \
   -p example-hello-world -p example-hello-gui -p example-sample-driver \
-  -p auk-sdk-compat-suite
+  -p abanto-sdk-compat-suite
 
 echo "6) Cross-checking #![no_std] SDKs for AArch64 and RISC-V 64..."
-for TARGET_FILE in aarch64-auk-none.json riscv64-auk-none.json; do
+for TARGET_FILE in aarch64-abanto-none.json riscv64-abanto-none.json; do
   cargo +nightly check \
     -Z json-target-spec \
     -Z build-std=core,compiler_builtins \
     -Z build-std-features=compiler-builtins-mem \
     --target "${KERNEL_TARGETS}/${TARGET_FILE}" \
-    -p auk-core-sdk -p auk-app-sdk -p auk-gui-sdk -p auk-driver-sdk
+    -p abanto-core-sdk -p abanto-app-sdk -p abanto-gui-sdk -p abanto-driver-sdk
 done
 
 echo "All ABANTO-DEV-SDK host tests and multi-arch bare-metal checks completed."

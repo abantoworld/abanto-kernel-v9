@@ -11,7 +11,7 @@ pub mod aarch64;
 pub mod riscv64;
 pub mod x86_64;
 
-use auk_kernel_abi::AukArchId;
+use abanto_kernel_abi::AbantoArchId;
 
 use crate::hal::ArchDescriptor;
 
@@ -24,11 +24,11 @@ pub const ALL_ARCH_DESCRIPTORS: [ArchDescriptor; 3] = [
 
 /// Returns the descriptor matching `arch_id`.
 #[inline]
-pub const fn descriptor_for(arch_id: AukArchId) -> ArchDescriptor {
+pub const fn descriptor_for(arch_id: AbantoArchId) -> ArchDescriptor {
     match arch_id {
-        AukArchId::X86_64 => x86_64::X86_64_DESCRIPTOR,
-        AukArchId::AArch64 => aarch64::AARCH64_DESCRIPTOR,
-        AukArchId::RiscV64 => riscv64::RISCV64_DESCRIPTOR,
+        AbantoArchId::X86_64 => x86_64::X86_64_DESCRIPTOR,
+        AbantoArchId::AArch64 => aarch64::AARCH64_DESCRIPTOR,
+        AbantoArchId::RiscV64 => riscv64::RISCV64_DESCRIPTOR,
     }
 }
 
@@ -59,8 +59,8 @@ mod tests {
         assert!(aarch64::AARCH64_DESCRIPTOR.supports_granule(PageGranule::K16));
         assert!(aarch64::AARCH64_DESCRIPTOR.supports_granule(PageGranule::K64));
         assert!(riscv64::RISCV64_DESCRIPTOR.supports_granule(PageGranule::NoMmu));
-        assert_eq!(descriptor_for(AukArchId::X86_64).syscall_trap, "syscall");
-        assert_eq!(descriptor_for(AukArchId::AArch64).syscall_trap, "svc #0x41");
-        assert_eq!(descriptor_for(AukArchId::RiscV64).syscall_trap, "ecall");
+        assert_eq!(descriptor_for(AbantoArchId::X86_64).syscall_trap, "syscall");
+        assert_eq!(descriptor_for(AbantoArchId::AArch64).syscall_trap, "svc #0x41");
+        assert_eq!(descriptor_for(AbantoArchId::RiscV64).syscall_trap, "ecall");
     }
 }

@@ -1,0 +1,20 @@
+[package]
+name = "abanto-boot-manager"
+version = "9.0.0-phase1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "ABANTO-KERNEL v9.0 Hardware Bootstrap Layer — independent #![no_std] bootloader, early init, memory-map, and interrupt-controller handoff planner"
+
+[lib]
+name = "abanto_boot_manager"
+path = "src/lib.rs"
+
+[dependencies]
+# Strict diagram isolation: Hardware Bootstrap Layer depends ONLY on abanto-kernel-abi.
+# NEVER add abanto-kernel, abanto-os, asutra-gui, abanto-cli, or driver crates here.
+abanto-kernel-abi = { path = "../contracts/kernel-abi", default-features = false }
+
+[lints]
+workspace = true

@@ -13,10 +13,10 @@ path = "src/lib.rs"
 
 [dependencies]
 # Strict independence: kernel depends ONLY on its own ABI, IPC, and driver API contracts.
-# NEVER add auk-os-api, auk-gui-api, CLI, or application crates here.
-auk-kernel-abi = { path = "../../contracts/kernel-abi", default-features = false }
-auk-ipc-protocol = { path = "../../contracts/ipc-protocol", default-features = false }
-auk-driver-api = { path = "../../contracts/driver-api", default-features = false }
+# NEVER add abanto-os-api, abanto-gui-api, CLI, or application crates here.
+abanto-kernel-abi = { path = "../../contracts/kernel-abi", default-features = false }
+abanto-ipc-protocol = { path = "../../contracts/ipc-protocol", default-features = false }
+abanto-driver-api = { path = "../../contracts/driver-api", default-features = false }
 
 [lints]
 workspace = true

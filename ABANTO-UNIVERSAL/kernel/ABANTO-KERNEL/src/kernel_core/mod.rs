@@ -7,9 +7,21 @@
 //! Named `kernel_core` (rather than `core`) so Rust's built-in `core` crate
 //! remains unshadowed throughout `abanto-kernel`.
 
+pub mod abanto_bin;
+pub mod afs24;
 pub mod allocator;
 pub mod artifact;
+pub mod diag;
+pub mod domain;
+pub mod ipc;
+pub mod isolation_runtime;
+pub mod kani_proofs;
 pub mod memory;
+pub mod paging;
 pub mod runtime;
+pub mod scheduler;
 pub mod security;
+pub mod smp;
+pub mod syscall;
 pub mod topology;
+pub mod vfs_dispatch;

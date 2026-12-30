@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Repository: ABANTO-DEV-SDK v1.0.0
 // Example: sample-driver (Isolated Virtual Keyboard Driver)
-// Dependencies: auk-core-sdk & auk-driver-sdk ONLY (zero kernel internals)
+// Dependencies: abanto-core-sdk & abanto-driver-sdk ONLY (zero kernel internals)
 // Status: AUTHORED (Software simulation only — real hardware PS/2 or USB HID testing pending Phase 3 & 8)
 
-//! Reference `#![no_std]` isolated driver implementing [`AukDriver`].
+//! Reference `#![no_std]` isolated driver implementing [`AbantoDriver`].
 //!
 //! Buffers incoming scan-code bytes into a bounded ring without heap
 //! allocation and demonstrates manifest validation, capability declarations,
@@ -12,11 +12,11 @@
 
 #![no_std]
 
-use auk_driver_sdk::{
-    build_dma_descriptor, build_manifest, validate_manifest, AukCapRights, AukCapToken,
-    AukDmaBufferDesc, AukDmaDirection, AukDriver, AukDriverCategory, AukDriverIsolation,
-    AukDriverManifest, AukKernelError, AukTransport, AUK_DRV_ARCH_AARCH64, AUK_DRV_ARCH_RISCV64,
-    AUK_DRV_ARCH_X86_64,
+use abanto_driver_sdk::{
+    build_dma_descriptor, build_manifest, validate_manifest, AbantoCapRights, AbantoCapToken,
+    AbantoDmaBufferDesc, AbantoDmaDirection, AbantoDriver, AbantoDriverCategory, AbantoDriverIsolation,
+    AbantoDriverManifest, AbantoKernelError, AbantoTransport, ABANTO_DRV_ARCH_AARCH64, ABANTO_DRV_ARCH_RISCV64,
+    ABANTO_DRV_ARCH_X86_64,
 };
 
 /// Fixed capacity of the driver's internal scan-code ring buffer.
@@ -49,8 +49,8 @@ impl SampleKeyboardDriver {
     }
 
     /// Returns a validated sample DMA descriptor for a single 4 KiB event page.
-    pub const fn sample_dma_window(io_addr: u64, cap: AukCapToken) -> Result<AukDmaBufferDesc, AukKernelError> {
-        build_dma_descriptor(io_addr, 4096, cap, AukDmaDirection::FromDevice)
+    pub const fn sample_dma_window(io_addr: u64, cap: AbantoCapToken) -> Result<AbantoDmaBufferDesc, AbantoKernelError> {
+        build_dma_descriptor(io_addr, 4096, cap, AbantoDmaDirection::FromDevice)
     }
 
     /// Number of queued scan-code bytes currently buffered.
@@ -64,28 +64,28 @@ impl SampleKeyboardDriver {
     }
 }
 
-impl AukDriver for SampleKeyboardDriver {
-    fn manifest(&self) -> AukDriverManifest {
+impl AbantoDriver for SampleKeyboardDriver {
+    fn manifest(&self) -> AbantoDriverManifest {
         build_manifest(
-            AukDriverCategory::Keyboard,
-            AukDriverIsolation::IsolatedDomain,
-            AUK_DRV_ARCH_X86_64 | AUK_DRV_ARCH_AARCH64 | AUK_DRV_ARCH_RISCV64,
+            AbantoDriverCategory::Keyboard,
+            AbantoDriverIsolation::IsolatedDomain,
+            ABANTO_DRV_ARCH_X86_64 | ABANTO_DRV_ARCH_AARCH64 | ABANTO_DRV_ARCH_RISCV64,
             0x0000,
             0xA001,
-            AukCapRights::IRQ_BIND.0 | AukCapRights::IPC_SEND.0,
+            AbantoCapRights::IRQ_BIND.0 | AbantoCapRights::IPC_SEND.0,
         )
     }
 
-    fn probe<T: AukTransport>(&mut self, transport: &mut T) -> Result<(), AukKernelError> {
+    fn probe<T: AbantoTransport>(&mut self, transport: &mut T) -> Result<(), AbantoKernelError> {
         validate_manifest(&self.manifest())?;
         self.active = true;
         let _ = transport.diag_write(b"sample-keyboard-driver: probed in isolated mode\n")?;
         Ok(())
     }
 
-    fn handle_event(&mut self, _event_code: u32, payload: &[u8]) -> Result<usize, AukKernelError> {
+    fn handle_event(&mut self, _event_code: u32, payload: &[u8]) -> Result<usize, AbantoKernelError> {
         if !self.active {
-            return Err(AukKernelError::Busy);
+            return Err(AbantoKernelError::Busy);
         }
         let space = KEY_QUEUE_CAP.saturating_sub(self.count);
         let n = space.min(payload.len());
@@ -95,7 +95,7 @@ impl AukDriver for SampleKeyboardDriver {
         Ok(n)
     }
 
-    fn shutdown(&mut self) -> Result<(), AukKernelError> {
+    fn shutdown(&mut self) -> Result<(), AbantoKernelError> {
         self.active = false;
         self.count = 0;
         Ok(())
@@ -105,17 +105,17 @@ impl AukDriver for SampleKeyboardDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auk_core_sdk::{AukEndpointId, AukIpcEnvelope, AukIpcError};
+    use abanto_core_sdk::{AbantoEndpointId, AbantoIpcEnvelope, AbantoIpcError};
 
     struct MockTx;
-    impl AukTransport for MockTx {
-        fn send(&mut self, _env: &AukIpcEnvelope) -> Result<(), AukIpcError> {
+    impl AbantoTransport for MockTx {
+        fn send(&mut self, _env: &AbantoIpcEnvelope) -> Result<(), AbantoIpcError> {
             Ok(())
         }
-        fn receive(&mut self, _ep: AukEndpointId) -> Result<AukIpcEnvelope, AukIpcError> {
-            Err(AukIpcError::QueueFull)
+        fn receive(&mut self, _ep: AbantoEndpointId) -> Result<AbantoIpcEnvelope, AbantoIpcError> {
+            Err(AbantoIpcError::QueueFull)
         }
-        fn diag_write(&mut self, msg: &[u8]) -> Result<usize, AukKernelError> {
+        fn diag_write(&mut self, msg: &[u8]) -> Result<usize, AbantoKernelError> {
             Ok(msg.len())
         }
     }
@@ -125,12 +125,12 @@ mod tests {
         let mut drv = SampleKeyboardDriver::new();
         let mut tx = MockTx;
 
-        assert_eq!(drv.handle_event(1, &[0x1E]), Err(AukKernelError::Busy));
+        assert_eq!(drv.handle_event(1, &[0x1E]), Err(AbantoKernelError::Busy));
         drv.probe(&mut tx).expect("probe succeeds");
         assert_eq!(drv.handle_event(1, &[0x1E, 0x30]), Ok(2));
         assert_eq!(drv.buffered_bytes(), 2);
         assert_eq!(drv.total_events(), 1);
-        assert!(SampleKeyboardDriver::sample_dma_window(0x4000, AukCapToken(3)).is_ok());
+        assert!(SampleKeyboardDriver::sample_dma_window(0x4000, AbantoCapToken(3)).is_ok());
 
         drv.shutdown().expect("shutdown succeeds");
         assert_eq!(drv.buffered_bytes(), 0);

@@ -6,9 +6,9 @@
 //! Zero-heap validation rules for canonical ABANTO V9 artifacts:
 //! `abanto-kernel.akb` (Ring-0), `abanto-os.aos` (Ring-3), and `asutra-gui.aui` (Ring-3).
 
-use auk_kernel_abi::{
-    AukArchId, AukArtifactHeader, AukArtifactKind, AukBootMode, AUK_ARTIFACT_FLAG_DIRECT_KERNEL,
-    AUK_ARTIFACT_FLAG_HEADLESS_OK, AUK_ARTIFACT_FLAG_OS_ADAPTER, AUK_ARTIFACT_FLAG_PIE,
+use abanto_kernel_abi::{
+    AbantoArchId, AbantoArtifactHeader, AbantoArtifactKind, AbantoBootMode, ABANTO_ARTIFACT_FLAG_DIRECT_KERNEL,
+    ABANTO_ARTIFACT_FLAG_HEADLESS_OK, ABANTO_ARTIFACT_FLAG_OS_ADAPTER, ABANTO_ARTIFACT_FLAG_PIE,
 };
 
 /// Hardware execution privilege level bound to a validated artifact.
@@ -30,7 +30,7 @@ pub enum ArtifactValidationError {
     ArchitectureMismatch,
     /// Artifact security epoch regressed below the platform minimum watermark.
     RollbackRejected,
-    /// Artifact flags or kind do not support the active [`AukBootMode`].
+    /// Artifact flags or kind do not support the active [`AbantoBootMode`].
     IncompatibleBootMode,
     /// Ring-3 artifact failed required position-independent (`PIE`) execution invariant.
     Ring3PieRequired,
@@ -38,20 +38,20 @@ pub enum ArtifactValidationError {
 
 /// Returns the mandatory hardware privilege level for each canonical artifact kind.
 #[inline]
-pub const fn privilege_domain_for(kind: AukArtifactKind) -> PrivilegeDomain {
+pub const fn privilege_domain_for(kind: AbantoArtifactKind) -> PrivilegeDomain {
     match kind {
-        AukArtifactKind::KernelAkb => PrivilegeDomain::Ring0Kernel,
-        AukArtifactKind::OsAos | AukArtifactKind::GuiAui => PrivilegeDomain::Ring3Isolated,
+        AbantoArtifactKind::KernelAkb => PrivilegeDomain::Ring0Kernel,
+        AbantoArtifactKind::OsAos | AbantoArtifactKind::GuiAui => PrivilegeDomain::Ring3Isolated,
     }
 }
 
-/// Parses raw `AukArtifactHeader::artifact_kind` without unsafe transmutes.
+/// Parses raw `AbantoArtifactHeader::artifact_kind` without unsafe transmutes.
 #[inline]
-pub const fn parse_artifact_kind(raw: u16) -> Result<AukArtifactKind, ArtifactValidationError> {
+pub const fn parse_artifact_kind(raw: u16) -> Result<AbantoArtifactKind, ArtifactValidationError> {
     match raw {
-        1 => Ok(AukArtifactKind::KernelAkb),
-        2 => Ok(AukArtifactKind::OsAos),
-        3 => Ok(AukArtifactKind::GuiAui),
+        1 => Ok(AbantoArtifactKind::KernelAkb),
+        2 => Ok(AbantoArtifactKind::OsAos),
+        3 => Ok(AbantoArtifactKind::GuiAui),
         _ => Err(ArtifactValidationError::InvalidEnvelope),
     }
 }
@@ -59,11 +59,11 @@ pub const fn parse_artifact_kind(raw: u16) -> Result<AukArtifactKind, ArtifactVa
 /// Validates a canonical `.akb`, `.aos`, or `.aui` envelope against host arch,
 /// anti-rollback epoch, Ring-3 PIE mandate, and active boot personality with zero heap.
 pub const fn validate_canonical_artifact(
-    header: &AukArtifactHeader,
+    header: &AbantoArtifactHeader,
     total_image_bytes: u64,
-    running_arch: AukArchId,
+    running_arch: AbantoArchId,
     min_security_epoch: u64,
-    boot_mode: AukBootMode,
+    boot_mode: AbantoBootMode,
 ) -> Result<PrivilegeDomain, ArtifactValidationError> {
     if header.validate(total_image_bytes).is_err() {
         return Err(ArtifactValidationError::InvalidEnvelope);
@@ -80,39 +80,39 @@ pub const fn validate_canonical_artifact(
     };
     let domain = privilege_domain_for(kind);
     match kind {
-        AukArtifactKind::KernelAkb => {}
-        AukArtifactKind::OsAos => {
-            if (header.flags & AUK_ARTIFACT_FLAG_PIE) == 0 {
+        AbantoArtifactKind::KernelAkb => {}
+        AbantoArtifactKind::OsAos => {
+            if (header.flags & ABANTO_ARTIFACT_FLAG_PIE) == 0 {
                 return Err(ArtifactValidationError::Ring3PieRequired);
             }
-            if matches!(boot_mode, AukBootMode::MinimalKernel | AukBootMode::DirectGuiMode) {
+            if matches!(boot_mode, AbantoBootMode::MinimalKernel | AbantoBootMode::DirectGuiMode) {
                 return Err(ArtifactValidationError::IncompatibleBootMode);
             }
-            if matches!(boot_mode, AukBootMode::CliMode | AukBootMode::HeadlessMode)
-                && (header.flags & AUK_ARTIFACT_FLAG_HEADLESS_OK) == 0
+            if matches!(boot_mode, AbantoBootMode::CliMode | AbantoBootMode::HeadlessMode)
+                && (header.flags & ABANTO_ARTIFACT_FLAG_HEADLESS_OK) == 0
             {
                 return Err(ArtifactValidationError::IncompatibleBootMode);
             }
         }
-        AukArtifactKind::GuiAui => {
-            if (header.flags & AUK_ARTIFACT_FLAG_PIE) == 0 {
+        AbantoArtifactKind::GuiAui => {
+            if (header.flags & ABANTO_ARTIFACT_FLAG_PIE) == 0 {
                 return Err(ArtifactValidationError::Ring3PieRequired);
             }
             match boot_mode {
-                AukBootMode::GuiMode => {
-                    if (header.flags & AUK_ARTIFACT_FLAG_OS_ADAPTER) == 0 {
+                AbantoBootMode::GuiMode => {
+                    if (header.flags & ABANTO_ARTIFACT_FLAG_OS_ADAPTER) == 0 {
                         return Err(ArtifactValidationError::IncompatibleBootMode);
                     }
                 }
-                AukBootMode::DirectGuiMode => {
-                    if (header.flags & AUK_ARTIFACT_FLAG_DIRECT_KERNEL) == 0 {
+                AbantoBootMode::DirectGuiMode => {
+                    if (header.flags & ABANTO_ARTIFACT_FLAG_DIRECT_KERNEL) == 0 {
                         return Err(ArtifactValidationError::IncompatibleBootMode);
                     }
                 }
-                AukBootMode::MinimalKernel
-                | AukBootMode::CliMode
-                | AukBootMode::HeadlessMode
-                | AukBootMode::RecoveryMode => {
+                AbantoBootMode::MinimalKernel
+                | AbantoBootMode::CliMode
+                | AbantoBootMode::HeadlessMode
+                | AbantoBootMode::RecoveryMode => {
                     return Err(ArtifactValidationError::IncompatibleBootMode);
                 }
             }
@@ -124,21 +124,21 @@ pub const fn validate_canonical_artifact(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use auk_kernel_abi::{
-        AUK_ARTIFACT_HEADER_VERSION, AUK_ARTIFACT_MAGIC_AOS, AUK_ARTIFACT_MAGIC_AUI,
-        AUK_KERNEL_ABI_MAJOR, AUK_KERNEL_ABI_MINOR,
+    use abanto_kernel_abi::{
+        ABANTO_ARTIFACT_HEADER_VERSION, ABANTO_ARTIFACT_MAGIC_AOS, ABANTO_ARTIFACT_MAGIC_AUI,
+        ABANTO_KERNEL_ABI_MAJOR, ABANTO_KERNEL_ABI_MINOR,
     };
 
     #[test]
     fn validates_direct_gui_and_headless_os_mode_boundaries() {
-        let aos_hdr = AukArtifactHeader {
-            magic: AUK_ARTIFACT_MAGIC_AOS,
-            header_version: AUK_ARTIFACT_HEADER_VERSION,
-            arch_id: AukArchId::X86_64 as u16,
-            artifact_kind: AukArtifactKind::OsAos as u16,
-            flags: AUK_ARTIFACT_FLAG_PIE | AUK_ARTIFACT_FLAG_HEADLESS_OK,
-            abi_major: AUK_KERNEL_ABI_MAJOR,
-            abi_minor: AUK_KERNEL_ABI_MINOR,
+        let aos_hdr = AbantoArtifactHeader {
+            magic: ABANTO_ARTIFACT_MAGIC_AOS,
+            header_version: ABANTO_ARTIFACT_HEADER_VERSION,
+            arch_id: AbantoArchId::X86_64 as u16,
+            artifact_kind: AbantoArtifactKind::OsAos as u16,
+            flags: ABANTO_ARTIFACT_FLAG_PIE | ABANTO_ARTIFACT_FLAG_HEADLESS_OK,
+            abi_major: ABANTO_KERNEL_ABI_MAJOR,
+            abi_minor: ABANTO_KERNEL_ABI_MINOR,
             security_epoch: 5,
             entry_vaddr: 0x1000,
             payload_offset: 64,
@@ -148,23 +148,23 @@ mod tests {
             sig_bytes: 64,
         };
         assert_eq!(
-            validate_canonical_artifact(&aos_hdr, 4224, AukArchId::X86_64, 5, AukBootMode::HeadlessMode),
+            validate_canonical_artifact(&aos_hdr, 4224, AbantoArchId::X86_64, 5, AbantoBootMode::HeadlessMode),
             Ok(PrivilegeDomain::Ring3Isolated)
         );
         // abanto-os.aos is rejected in Mode 4 (DirectGuiMode).
         assert_eq!(
-            validate_canonical_artifact(&aos_hdr, 4224, AukArchId::X86_64, 5, AukBootMode::DirectGuiMode),
+            validate_canonical_artifact(&aos_hdr, 4224, AbantoArchId::X86_64, 5, AbantoBootMode::DirectGuiMode),
             Err(ArtifactValidationError::IncompatibleBootMode)
         );
 
-        let aui_hdr = AukArtifactHeader {
-            magic: AUK_ARTIFACT_MAGIC_AUI,
-            header_version: AUK_ARTIFACT_HEADER_VERSION,
-            arch_id: AukArchId::RiscV64 as u16,
-            artifact_kind: AukArtifactKind::GuiAui as u16,
-            flags: AUK_ARTIFACT_FLAG_PIE | AUK_ARTIFACT_FLAG_DIRECT_KERNEL,
-            abi_major: AUK_KERNEL_ABI_MAJOR,
-            abi_minor: AUK_KERNEL_ABI_MINOR,
+        let aui_hdr = AbantoArtifactHeader {
+            magic: ABANTO_ARTIFACT_MAGIC_AUI,
+            header_version: ABANTO_ARTIFACT_HEADER_VERSION,
+            arch_id: AbantoArchId::RiscV64 as u16,
+            artifact_kind: AbantoArtifactKind::GuiAui as u16,
+            flags: ABANTO_ARTIFACT_FLAG_PIE | ABANTO_ARTIFACT_FLAG_DIRECT_KERNEL,
+            abi_major: ABANTO_KERNEL_ABI_MAJOR,
+            abi_minor: ABANTO_KERNEL_ABI_MINOR,
             security_epoch: 5,
             entry_vaddr: 0x1000,
             payload_offset: 64,
@@ -174,12 +174,12 @@ mod tests {
             sig_bytes: 64,
         };
         assert_eq!(
-            validate_canonical_artifact(&aui_hdr, 4224, AukArchId::RiscV64, 5, AukBootMode::DirectGuiMode),
+            validate_canonical_artifact(&aui_hdr, 4224, AbantoArchId::RiscV64, 5, AbantoBootMode::DirectGuiMode),
             Ok(PrivilegeDomain::Ring3Isolated)
         );
         // Anti-rollback check rejects older epoch.
         assert_eq!(
-            validate_canonical_artifact(&aui_hdr, 4224, AukArchId::RiscV64, 6, AukBootMode::DirectGuiMode),
+            validate_canonical_artifact(&aui_hdr, 4224, AbantoArchId::RiscV64, 6, AbantoBootMode::DirectGuiMode),
             Err(ArtifactValidationError::RollbackRejected)
         );
     }

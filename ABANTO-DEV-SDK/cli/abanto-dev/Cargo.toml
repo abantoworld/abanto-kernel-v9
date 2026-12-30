@@ -12,10 +12,10 @@ name = "abanto-dev"
 path = "src/main.rs"
 
 [dependencies]
-auk-core-sdk = { path = "../../sdk/auk-core-sdk" }
-auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
-auk-gui-sdk = { path = "../../sdk/auk-gui-sdk" }
-auk-driver-sdk = { path = "../../sdk/auk-driver-sdk" }
+abanto-core-sdk = { path = "../../sdk/abanto-core-sdk" }
+abanto-app-sdk = { path = "../../sdk/abanto-app-sdk" }
+abanto-gui-sdk = { path = "../../sdk/abanto-gui-sdk" }
+abanto-driver-sdk = { path = "../../sdk/abanto-driver-sdk" }
 
 [lints]
 workspace = true

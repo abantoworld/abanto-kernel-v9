@@ -5,4 +5,4 @@ edition = "2021"
 description = "Starter #![no_std] headless application template for ABANTO-DEV-SDK"
 
 [dependencies]
-auk-app-sdk = { path = "../../sdk/auk-app-sdk" }
+abanto-app-sdk = { path = "../../sdk/abanto-app-sdk" }
