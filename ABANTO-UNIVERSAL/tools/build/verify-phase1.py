@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -550,23 +551,36 @@ def find_opensbi_bios() -> str:
     return "default"
 
 
+def _find_qemu_bin(name: str) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    for prefix in ("/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"):
+        cand = Path(prefix) / name
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return str(cand)
+    return None
+
+
 def run_qemu_checks(root: Path = ROOT, verbose: bool = False) -> tuple[bool, str, str]:
+    built_ok, build_issues = build_bootable_binaries(root, verbose=verbose)
+    if not built_ok:
+        return False, "FAIL", "Bootable ELF link / image pack failed: " + "; ".join(build_issues)
+
     qemu_bins = {
-        "x86_64": shutil.which("qemu-system-x86_64"),
-        "aarch64": shutil.which("qemu-system-aarch64"),
-        "riscv64": shutil.which("qemu-system-riscv64"),
+        "x86_64": _find_qemu_bin("qemu-system-x86_64"),
+        "aarch64": _find_qemu_bin("qemu-system-aarch64"),
+        "riscv64": _find_qemu_bin("qemu-system-riscv64"),
     }
     missing_qemu = [arch for arch, p in qemu_bins.items() if not p]
     if missing_qemu:
-        return (
-            True,
-            "NOT RUN",
-            f"QEMU emulator(s) not installed in current environment ({', '.join(missing_qemu)}); install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi for live QEMU boot execution.",
+        require_qemu = os.environ.get("REQUIRE_QEMU_BOOT", "").strip().lower() in ("1", "true", "yes")
+        msg = (
+            f"12 ELFs + Polyglot FATK+FATM abanto-kernel.akb + dist/abanto-universal.img built cleanly; "
+            f"QEMU emulator(s) not installed in current environment ({', '.join(missing_qemu)}) — "
+            "install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi for live QEMU boot execution."
         )
-
-    built_ok, build_issues = build_bootable_binaries(root, verbose=verbose)
-    if not built_ok:
-        return False, "FAIL", "Bootable ELF link failed: " + "; ".join(build_issues)
+        return (not require_qemu, "FAIL" if require_qemu else "NOT RUN", msg)
 
     boot_root = root / "target" / "abanto-boot"
     serial_dir = boot_root / "serial"

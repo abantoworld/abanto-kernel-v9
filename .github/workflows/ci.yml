@@ -82,8 +82,14 @@ jobs:
             qemu-system-arm \
             qemu-system-misc \
             opensbi
+          if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends qemu-system-riscv || true
+          fi
+          command -v qemu-system-x86_64 qemu-system-aarch64 qemu-system-riscv64
 
       - name: Evidence-based audit + Cargo tests + Live QEMU boot (ABANTO-UNIVERSAL)
+        env:
+          REQUIRE_QEMU_BOOT: "true"
         run: python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
 
       - name: Evidence-based audit + Cargo tests (ABANTO-DEV-SDK)
@@ -212,6 +218,10 @@ jobs:
             qemu-system-arm \
             qemu-system-misc \
             opensbi
+          if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends qemu-system-riscv || true
+          fi
+          command -v qemu-system-x86_64 qemu-system-aarch64 qemu-system-riscv64
           qemu-system-x86_64 --version | head -n 1
           qemu-system-aarch64 --version | head -n 1
           qemu-system-riscv64 --version | head -n 1
@@ -231,6 +241,8 @@ jobs:
           components: rust-src, llvm-tools-preview
 
       - name: Build 3-arch ELFs, Polyglot FATK+FATM container, dist/abanto-universal.img & run 3-Arch QEMU Boot
+        env:
+          REQUIRE_QEMU_BOOT: "true"
         run: |
           python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
           python3 ABANTO-UNIVERSAL/tools/image-builder/build_universal_image.py --verify-only
