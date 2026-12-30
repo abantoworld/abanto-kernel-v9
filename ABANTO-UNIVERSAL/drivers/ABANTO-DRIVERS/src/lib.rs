@@ -22,13 +22,13 @@ pub use adm8_modules::{
     ADM8_NETWORK, ADM8_NVME, ADM8_USB, CORE_ADM8_MODULES,
 };
 pub use devices::{
-    AsutraAudioRing, AsutraCommandRing, AsutraInputRing, AsutraNetRing, GopScanoutInfo,
-    GpuDrawCommand, NetDmaFrameDesc, NvmeAdmError, NvmeCqEntry, NvmeOpcode, NvmeQueuePair,
-    NvmeSqEntry, PcmStereoFrame, UnifiedInputEvent, UnifiedInputRouter, UsbHidEvent, UsbHidKind,
-    VirtioGpuCmdType, VirtioGpuCtrlHdr, VirtioNetHdr, XhciTrb, ASUTRA_AUDIO_RING_FRAMES,
-    ASUTRA_CMD_RING_CAP, ASUTRA_INPUT_RING_CAP, ASUTRA_NET_RING_CAP, AUDIO_CHANNELS,
-    AUDIO_SAMPLE_RATE_HZ, NET_FRAME_MAX_BYTES, NVME_BLOCK_BYTES_4KN, NVME_QUEUE_DEPTH,
-    UNIFIED_INPUT_CAP,
+    AsutraAudioRing, AsutraCommandRing, AsutraInputRing, AsutraNetRing, AudioZeroCopyGrant,
+    GopScanoutInfo, GpuDrawCommand, NetDmaFrameDesc, NvmeAdmError, NvmeCqEntry, NvmeOpcode,
+    NvmeQueuePair, NvmeSqEntry, PcmStereoFrame, UnifiedInputEvent, UnifiedInputRouter, UsbHidEvent,
+    UsbHidKind, VirtioGpuCmdType, VirtioGpuCtrlHdr, VirtioNetHdr, XhciTrb,
+    ASUTRA_AUDIO_RING_FRAMES, ASUTRA_CMD_RING_CAP, ASUTRA_INPUT_RING_CAP, ASUTRA_NET_RING_CAP,
+    AUDIO_CHANNELS, AUDIO_SAMPLE_RATE_HZ, NET_FRAME_MAX_BYTES, NVME_BLOCK_BYTES_4KN,
+    NVME_QUEUE_DEPTH, UNIFIED_INPUT_CAP,
 };
 pub use afs_ultima::{
     abantofs_driver_manifest, hot_swap_v24_to_v25, rs512_480_can_recover, AeadBlockSeal,

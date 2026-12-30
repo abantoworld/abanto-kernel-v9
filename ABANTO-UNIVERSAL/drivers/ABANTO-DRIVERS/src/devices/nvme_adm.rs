@@ -10,16 +10,25 @@
 
 use core::mem::{align_of, size_of};
 
-/// NVMe BAR0 controller register offsets.
+/// NVMe BAR0 controller capabilities register offset.
 pub const NVME_REG_CAP: u64 = 0x0000;
+/// NVMe BAR0 specification version register offset.
 pub const NVME_REG_VS: u64 = 0x0008;
+/// NVMe BAR0 interrupt mask set register offset.
 pub const NVME_REG_INTMS: u64 = 0x000C;
+/// NVMe BAR0 controller configuration register offset.
 pub const NVME_REG_CC: u64 = 0x0014;
+/// NVMe BAR0 controller status register offset.
 pub const NVME_REG_CSTS: u64 = 0x001C;
+/// NVMe BAR0 admin queue attributes register offset.
 pub const NVME_REG_AQA: u64 = 0x0024;
+/// NVMe BAR0 admin submission queue base register offset.
 pub const NVME_REG_ASQ: u64 = 0x0028;
+/// NVMe BAR0 admin completion queue base register offset.
 pub const NVME_REG_ACQ: u64 = 0x0030;
+/// NVMe BAR0 Submission Queue 0 tail doorbell register offset.
 pub const NVME_REG_SQ0_TDBL: u64 = 0x1000;
+/// NVMe BAR0 Completion Queue 0 head doorbell register offset.
 pub const NVME_REG_CQ0_HDBL: u64 = 0x1004;
 
 /// Canonical 4Kn logical block size in bytes.
@@ -32,10 +41,15 @@ pub const NVME_QUEUE_DEPTH: usize = 32;
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NvmeOpcode {
+    /// NVM write command opcode (`0x01`).
     IoWrite = 0x01,
+    /// NVM read command opcode (`0x02`).
     IoRead = 0x02,
+    /// Admin Create I/O Completion Queue opcode (`0x05`).
     CreateIoCq = 0x05,
+    /// Tagged Admin Create I/O Submission Queue opcode (`0x81`).
     CreateIoSq = 0x01 | 0x80,
+    /// Admin Identify controller/namespace opcode (`0x06`).
     Identify = 0x06,
 }
 
@@ -43,23 +57,38 @@ pub enum NvmeOpcode {
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NvmeSqEntry {
+    /// Command opcode byte.
     pub opcode: u8,
+    /// Command flags (PSD / FUSE bits).
     pub flags: u8,
+    /// Submission queue command identifier echoed in CQE.
     pub command_id: u16,
+    /// Target NVMe namespace identifier.
     pub nsid: u32,
+    /// Reserved command dwords `CDW2..=CDW3`.
     pub reserved: [u32; 2],
+    /// Metadata DMA pointer (`MPTR`).
     pub mptr: u64,
+    /// First Physical Region Page DMA address (`PRP1`).
     pub prp1: u64,
+    /// Second Physical Region Page or PRP list pointer (`PRP2`).
     pub prp2: u64,
+    /// Command-specific dword 10 (lower LBA bits for read/write).
     pub cdw10: u32,
+    /// Command-specific dword 11 (upper LBA bits for read/write).
     pub cdw11: u32,
+    /// Command-specific dword 12 (0-based logical block count).
     pub cdw12: u32,
+    /// Command-specific dword 13.
     pub cdw13: u32,
+    /// Command-specific dword 14.
     pub cdw14: u32,
+    /// Command-specific dword 15.
     pub cdw15: u32,
 }
 
 impl NvmeSqEntry {
+    /// Returns a zero-initialized empty NVMe submission entry.
     pub const fn empty() -> Self {
         Self {
             opcode: 0,
@@ -84,16 +113,22 @@ impl NvmeSqEntry {
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NvmeCqEntry {
+    /// Command-specific completion dword 0.
     pub dw0: u32,
+    /// Reserved completion dword 1.
     pub reserved: u32,
+    /// Updated submission queue head pointer.
     pub sq_head: u16,
+    /// Submission queue identifier that executed the command.
     pub sq_id: u16,
+    /// Identifier of the completed submission entry.
     pub command_id: u16,
     /// Bits `1..=15` carry status code; bit `0` carries phase tag (`P`).
     pub status_phase: u16,
 }
 
 impl NvmeCqEntry {
+    /// Returns a zero-initialized empty NVMe completion entry.
     pub const fn empty() -> Self {
         Self {
             dw0: 0,
@@ -105,11 +140,13 @@ impl NvmeCqEntry {
         }
     }
 
+    /// Returns the NVMe completion phase bit (`P`).
     #[inline]
     pub const fn phase(self) -> bool {
         (self.status_phase & 1) != 0
     }
 
+    /// Returns the 15-bit NVMe completion status field (`0` indicates success).
     #[inline]
     pub const fn status_code(self) -> u16 {
         self.status_phase >> 1
@@ -126,8 +163,11 @@ const _: [(); 8] = [(); align_of::<NvmeCqEntry>()];
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NvmeAdmError {
+    /// Submission queue reached its bounded capacity.
     QueueFull = 1,
+    /// Supplied DMA address failed 4Kn alignment or bounds checks.
     InvalidDmaBuffer = 2,
+    /// I/O transfer block count cannot be zero.
     ZeroBlockCount = 3,
 }
 
@@ -142,7 +182,9 @@ pub struct NvmeQueuePair {
     next_cid: u16,
     dma_base: u64,
     dma_len: u64,
+    /// Physical base address of the granted NVMe BAR0 MMIO aperture.
     pub bar0_base: u64,
+    /// Cumulative NVMe commands submitted through this queue pair.
     pub submitted_count: u64,
 }
 

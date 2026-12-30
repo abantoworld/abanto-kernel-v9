@@ -10,6 +10,8 @@
 
 use core::mem::size_of;
 
+use abanto_ipc_protocol::LockFreeSpscIndex;
+
 /// Bounded command queue depth inside `AsutraCommandRing`.
 pub const ASUTRA_CMD_RING_CAP: usize = 64;
 
@@ -17,10 +19,15 @@ pub const ASUTRA_CMD_RING_CAP: usize = 64;
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VirtioGpuCmdType {
+    /// Query active display geometry (`VIRTIO_GPU_CMD_GET_DISPLAY_INFO`).
     GetDisplayInfo = 0x0100,
+    /// Allocate a 2D host resource (`VIRTIO_GPU_CMD_RESOURCE_CREATE_2D`).
     ResourceCreate2d = 0x0101,
+    /// Bind a resource to a scanout output (`VIRTIO_GPU_CMD_SET_SCANOUT`).
     SetScanout = 0x0103,
+    /// Flush a damaged rectangle to screen (`VIRTIO_GPU_CMD_RESOURCE_FLUSH`).
     ResourceFlush = 0x0104,
+    /// Transfer guest pixel rectangle to host (`VIRTIO_GPU_CMD_TRANSFER_TO_HOST_2D`).
     TransferToHost2d = 0x0105,
 }
 
@@ -28,10 +35,15 @@ pub enum VirtioGpuCmdType {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VirtioGpuCtrlHdr {
+    /// Command opcode matching [`VirtioGpuCmdType`].
     pub cmd_type: u32,
+    /// Control flags (e.g. fence request bit).
     pub flags: u32,
+    /// Asynchronous completion fence identifier.
     pub fence_id: u64,
+    /// Virgl 3D context identifier (`0` for 2D scanout).
     pub ctx_id: u32,
+    /// Reserved alignment padding.
     pub padding: u32,
 }
 
@@ -40,10 +52,15 @@ const _: [(); 24] = [(); size_of::<VirtioGpuCtrlHdr>()];
 /// GOP / Linear Framebuffer scanout geometry descriptor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GopScanoutInfo {
+    /// Physical base address of the granted linear framebuffer.
     pub fb_phys_base: u64,
+    /// Visible horizontal resolution in pixels.
     pub width: u32,
+    /// Visible vertical resolution in pixels.
     pub height: u32,
+    /// Scanline stride in pixels.
     pub stride_pixels: u32,
+    /// Packed bytes per pixel (typically `4` for BGRA8888/RGBA8888).
     pub bytes_per_pixel: u8,
 }
 
@@ -61,15 +78,22 @@ impl GopScanoutInfo {
 /// Bounded command entry pushed onto [`AsutraCommandRing`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GpuDrawCommand {
+    /// Serialized VirtIO-GPU 24-byte header.
     pub hdr: VirtioGpuCtrlHdr,
+    /// Target GPU resource identifier.
     pub resource_id: u32,
+    /// Damage rectangle X origin in pixels.
     pub x: u32,
+    /// Damage rectangle Y origin in pixels.
     pub y: u32,
+    /// Damage rectangle width in pixels.
     pub w: u32,
+    /// Damage rectangle height in pixels.
     pub h: u32,
 }
 
 impl GpuDrawCommand {
+    /// Returns a zero-initialized empty draw command slot.
     pub const fn empty() -> Self {
         Self {
             hdr: VirtioGpuCtrlHdr {
@@ -88,13 +112,11 @@ impl GpuDrawCommand {
     }
 }
 
-/// Zero-heap bounded **`AsutraCommandRing`** for GPU / GDI scanout submission.
-#[derive(Clone, Copy, Debug)]
+/// Zero-heap lock-free SPSC shared **`AsutraCommandRing`** for GPU / GDI scanout submission.
+#[derive(Debug)]
 pub struct AsutraCommandRing {
     cmds: [GpuDrawCommand; ASUTRA_CMD_RING_CAP],
-    head: usize,
-    tail: usize,
-    count: usize,
+    spsc: LockFreeSpscIndex,
 }
 
 impl Default for AsutraCommandRing {
@@ -104,38 +126,44 @@ impl Default for AsutraCommandRing {
 }
 
 impl AsutraCommandRing {
+    /// Creates an empty zero-heap lock-free SPSC GPU command submission ring.
     pub const fn new() -> Self {
         Self {
             cmds: [GpuDrawCommand::empty(); ASUTRA_CMD_RING_CAP],
-            head: 0,
-            tail: 0,
-            count: 0,
+            spsc: LockFreeSpscIndex::new(ASUTRA_CMD_RING_CAP),
         }
     }
 
+    /// Appends one draw command to the lock-free SPSC ring, returning `false` when full.
     pub fn submit(&mut self, cmd: GpuDrawCommand) -> bool {
-        if self.count == ASUTRA_CMD_RING_CAP {
+        let Some((slot_idx, next_tail)) = self.spsc.try_acquire_write_slot() else {
             return false;
-        }
-        self.cmds[self.tail] = cmd;
-        self.tail = (self.tail + 1) % ASUTRA_CMD_RING_CAP;
-        self.count += 1;
+        };
+        self.cmds[slot_idx] = cmd;
+        let _ = self.spsc.commit_write(next_tail);
         true
     }
 
+    /// Pops the oldest pending GPU draw command in lock-free FIFO order.
     pub fn drain_next(&mut self) -> Option<GpuDrawCommand> {
-        if self.count == 0 {
+        let Some((slot_idx, next_head)) = self.spsc.try_acquire_read_slot() else {
             return None;
-        }
-        let c = self.cmds[self.head];
-        self.head = (self.head + 1) % ASUTRA_CMD_RING_CAP;
-        self.count -= 1;
+        };
+        let c = self.cmds[slot_idx];
+        self.spsc.commit_read(next_head);
         Some(c)
     }
 
+    /// Returns the number of queued GPU commands currently awaiting execution.
     #[inline]
-    pub const fn len(&self) -> usize {
-        self.count
+    pub fn len(&self) -> usize {
+        self.spsc.len()
+    }
+
+    /// Returns cumulative fastpath doorbell kicks recorded on this command ring.
+    #[inline]
+    pub fn doorbell_kicks(&self) -> u64 {
+        self.spsc.doorbell_kicks()
     }
 }
 

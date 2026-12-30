@@ -16,7 +16,11 @@ pub mod envelope8;
 
 use core::mem::{align_of, size_of};
 
-pub use abanto_ipc_protocol::{AbantoCapToken, AbantoEndpointId, AbantoIpcHeader};
+pub use abanto_ipc_protocol::{
+    AbantoCapToken, AbantoDoorbellId, AbantoEndpointId, AbantoIpcHeader, AbantoSharedWindow,
+    AbantoSpscRingDesc, ABANTO_SHMEM_FLAG_BORROWED, ABANTO_SHMEM_FLAG_READ,
+    ABANTO_SHMEM_FLAG_TRANSFER, ABANTO_SHMEM_FLAG_WRITE, FLAG_BORROWED,
+};
 pub use aep8::{
     Aep8SandboxManifest, AEP8_ALLOWED_CAP_MASK, AEP8_FLAG_DIRECT_GUI_OK, AEP8_FLAG_EPHEMERAL,
     AEP8_FLAG_HEADLESS_OK, AEP8_FLAG_OS_SERVICES_OK, AEP8_SANDBOX_SIZE_BYTES, AEP8_SANDBOX_VERSION,
@@ -274,11 +278,15 @@ pub enum AbantoSyscallId {
     IpcReceive = 0x0103,
     /// Perform an atomic request-reply IPC transaction.
     IpcCall = 0x0104,
+    /// Register a zero-copy fastpath doorbell signaling a lock-free SPSC ring.
+    DoorbellRegister = 0x0105,
+    /// Ring a capability-authorized fastpath doorbell with zero payload copy.
+    DoorbellRing = 0x0106,
     /// Allocate virtual memory pages backed by zeroed physical frames.
     MemMapAnon = 0x0201,
     /// Unmap previously mapped virtual pages from the caller's address space.
     MemUnmap = 0x0202,
-    /// Create a shared-memory grant handle for explicit IPC transfer.
+    /// Create a zero-copy shared-memory grant handle (`FLAG_BORROWED` or transfer).
     MemGrantCreate = 0x0203,
     /// Update page permissions for an owned mapping (W^X enforced).
     MemProtect = 0x0204,
@@ -292,6 +300,8 @@ pub enum AbantoSyscallId {
     DmaWindowCreate = 0x0208,
     /// Perform cache clean/invalidate synchronization for an active DMA window (`DMA_MAP`).
     DmaWindowSync = 0x0209,
+    /// Return a previously lent `FLAG_BORROWED` zero-copy page grant back to its lender.
+    MemGrantReturn = 0x020A,
     /// Derive a strictly attenuated capability token from an existing token.
     CapAttenuate = 0x0301,
     /// Revoke a capability token and invalidate derived descendants.

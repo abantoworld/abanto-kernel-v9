@@ -13,6 +13,7 @@ pub mod allocator;
 pub mod artifact;
 pub mod diag;
 pub mod domain;
+pub mod grants;
 pub mod ipc;
 pub mod isolation_runtime;
 pub mod kani_proofs;

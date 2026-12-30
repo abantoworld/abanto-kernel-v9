@@ -319,6 +319,20 @@ pub const fn acpi_checksum_valid(bytes: &[u8]) -> bool {
     sum == 0
 }
 
+/// Validates an 8-bit wrapping ACPI checksum over the first `len` bytes (`const fn` safe).
+pub const fn acpi_checksum_valid_prefix(bytes: &[u8], len: usize) -> bool {
+    if len > bytes.len() {
+        return false;
+    }
+    let mut sum: u8 = 0;
+    let mut i = 0usize;
+    while i < len {
+        sum = sum.wrapping_add(bytes[i]);
+        i += 1;
+    }
+    sum == 0
+}
+
 /// Validates an ACPI 2.0+ `RSDP` (`"RSD PTR "`) and extracts its `XSDT` physical address.
 pub const fn parse_acpi_rsdp_xsdt(rsdp: &[u8]) -> Option<u64> {
     if rsdp.len() < 36 {
@@ -332,11 +346,11 @@ pub const fn parse_acpi_rsdp_xsdt(rsdp: &[u8]) -> Option<u64> {
         }
         i += 1;
     }
-    if !acpi_checksum_valid(&rsdp[..20]) {
+    if !acpi_checksum_valid_prefix(rsdp, 20) {
         return None;
     }
     let rev = rsdp[15];
-    if rev < 2 || !acpi_checksum_valid(&rsdp[..36]) {
+    if rev < 2 || !acpi_checksum_valid_prefix(rsdp, 36) {
         return None;
     }
     let xsdt_phys = u64::from_le_bytes([

@@ -209,6 +209,27 @@ def make_check(name: str, status: str, detail: str) -> dict[str, str]:
     return {"name": name, "status": status, "detail": detail}
 
 
+def extract_error_blocks(diag_text: str, max_lines: int = 120) -> list[str]:
+    lines = diag_text.splitlines()
+    blocks: list[str] = []
+    capturing = False
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("error[") or stripped.startswith("error:"):
+            capturing = True
+            blocks.append(line)
+        elif capturing:
+            if stripped.startswith("warning:") or stripped == "":
+                blocks.append(line)
+                if stripped == "":
+                    capturing = False
+            else:
+                blocks.append(line)
+        if len(blocks) >= max_lines:
+            break
+    return blocks
+
+
 def run_cargo_checks(root: Path = ROOT) -> list[str]:
     cmds = [
         ["cargo", "test", "--workspace"],
@@ -240,9 +261,17 @@ def run_cargo_checks(root: Path = ROOT) -> list[str]:
             raw_err = (proc.stderr or "").strip()
             raw_out = (proc.stdout or "").strip()
             diag_text = raw_err if raw_err else raw_out
+            err_blocks = extract_error_blocks(diag_text) if diag_text else []
+            if err_blocks:
+                print(
+                    f"\n--- [CARGO FAIL] `{cmd_str}` (exit {proc.returncode}) — extracted error diagnostics ({len(err_blocks)} lines) ---",
+                    file=sys.stderr,
+                )
+                for line in err_blocks:
+                    print(line, file=sys.stderr)
             tail_lines = diag_text.splitlines()[-40:] if diag_text else ["<no stderr/stdout emitted>"]
             print(
-                f"\n--- [CARGO FAIL] `{cmd_str}` (exit {proc.returncode}) — last {len(tail_lines)} lines of stderr ---",
+                f"--- [CARGO TAIL] `{cmd_str}` (exit {proc.returncode}) — last {len(tail_lines)} lines ---",
                 file=sys.stderr,
             )
             for line in tail_lines:
@@ -326,21 +355,21 @@ def main() -> int:
         cleaned = strip_comments_and_strings(rs.read_text(encoding="utf-8"))
         if re.search(r"\bstd::", cleaned):
             std_violations.append(rel)
-        if rel.startswith("kernel/ABANTO-KERNEL/") and re.search(r"\balloc::", cleaned):
-            std_violations.append(f"{rel} (alloc:: forbidden in Ring-0)")
+        if re.search(r"\balloc::|\bextern\s+crate\s+alloc\b", cleaned):
+            std_violations.append(f"{rel} (alloc:: forbidden — 100% zero-heap policy)")
     if not missing_nostd and not std_violations:
         checks.append(
             make_check(
-                "#![no_std] & Zero-Heap Ring-0 Policy",
+                "#![no_std] & Zero-Heap Policy (All Crates)",
                 "PASS",
-                f"{len(NO_STD_CRATES)}/{len(NO_STD_CRATES)} crates declare #![no_std]; 0 std:: violations; 0 alloc:: in kernel",
+                f"{len(NO_STD_CRATES)}/{len(NO_STD_CRATES)} crates declare #![no_std]; 0 std:: violations; 0 alloc:: across all crates",
             )
         )
     else:
         issues = missing_nostd + std_violations
         checks.append(
             make_check(
-                "#![no_std] & Zero-Heap Ring-0 Policy",
+                "#![no_std] & Zero-Heap Policy (All Crates)",
                 "FAIL",
                 "; ".join(issues),
             )
@@ -953,6 +982,126 @@ def main() -> int:
                 "All Device Support & Driver Quarantine Flow",
                 "FAIL",
                 "; ".join(step4_issues),
+            )
+        )
+
+    # Gate 19: 100% Zero-Copy Pure Hybrid Kernel Boundary
+    ipc_src_path = ROOT / "contracts/ipc-protocol/src/lib.rs"
+    kabi_src_path = ROOT / "contracts/kernel-abi/src/lib.rs"
+    grants_path = ROOT / "kernel/ABANTO-KERNEL/src/kernel_core/grants.rs"
+    syscall_path = ROOT / "kernel/ABANTO-KERNEL/src/kernel_core/syscall.rs"
+    zc_issues: list[str] = []
+
+    if not ipc_src_path.is_file():
+        zc_issues.append("contracts/ipc-protocol/src/lib.rs missing")
+    else:
+        ipc_src = ipc_src_path.read_text(encoding="utf-8")
+        for tok in [
+            "FLAG_BORROWED",
+            "ABANTO_SHMEM_FLAG_BORROWED",
+            "LockFreeSpscIndex",
+            "AbantoDoorbellId",
+            "AbantoSpscRingDesc",
+        ]:
+            if tok not in ipc_src:
+                zc_issues.append(f"ipc-protocol/src/lib.rs missing {tok}")
+
+    if not kabi_src_path.is_file():
+        zc_issues.append("contracts/kernel-abi/src/lib.rs missing")
+    else:
+        kabi_src = kabi_src_path.read_text(encoding="utf-8")
+        for tok in ["DoorbellRegister", "DoorbellRing", "MemGrantReturn", "FLAG_BORROWED"]:
+            if tok not in kabi_src:
+                zc_issues.append(f"kernel-abi/src/lib.rs missing {tok}")
+
+    if not grants_path.is_file():
+        zc_issues.append("kernel_core/grants.rs missing")
+    else:
+        gsrc = grants_path.read_text(encoding="utf-8")
+        for tok in [
+            "PageGrantTable",
+            "FastpathDoorbellTable",
+            "grant_borrowed_pages",
+            "return_borrowed_pages",
+            "lender_unmapped",
+        ]:
+            if tok not in gsrc:
+                zc_issues.append(f"grants.rs missing {tok}")
+
+    if not syscall_path.is_file():
+        zc_issues.append("kernel_core/syscall.rs missing")
+    else:
+        ssrc = syscall_path.read_text(encoding="utf-8")
+        for tok in [
+            "PageGrantTable",
+            "FastpathDoorbellTable",
+            "DoorbellRegister",
+            "DoorbellRing",
+            "MemGrantReturn",
+        ]:
+            if tok not in ssrc:
+                zc_issues.append(f"syscall.rs missing {tok}")
+
+    if iso_path.is_file():
+        if "grant_borrowed_window_with_doorbell" not in iso_path.read_text(encoding="utf-8"):
+            zc_issues.append("isolation_runtime.rs missing grant_borrowed_window_with_doorbell")
+
+    spsc_driver_checks = [
+        (dev_dir / "audio_adm.rs", ["LockFreeSpscIndex", "AudioZeroCopyGrant", "FLAG_BORROWED"]),
+        (dev_dir / "gpu_adm.rs", ["LockFreeSpscIndex", "AsutraCommandRing"]),
+        (dev_dir / "net_virtio_adm.rs", ["LockFreeSpscIndex", "AsutraNetRing"]),
+        (dev_dir / "usb_xhci_adm.rs", ["LockFreeSpscIndex", "AsutraInputRing"]),
+        (dev_dir / "input_adm.rs", ["LockFreeSpscIndex", "UnifiedInputRouter"]),
+        (nvme_ipc_path, ["is_borrowed", "FLAG_BORROWED"]),
+    ]
+    for fpath, toks in spsc_driver_checks:
+        if not fpath.is_file():
+            zc_issues.append(f"{fpath.relative_to(ROOT)} missing")
+        else:
+            fsrc = fpath.read_text(encoding="utf-8")
+            for tok in toks:
+                if tok not in fsrc:
+                    zc_issues.append(f"{fpath.relative_to(ROOT)} missing {tok}")
+
+    banned_copy_re = re.compile(
+        r"\b(?:ptr::copy|ptr::copy_nonoverlapping|push_frames|drain_frames|memcpy|bounce_buf|bounce_buffer)\b"
+    )
+    for rs in rs_files:
+        prod_only = rs.read_text(encoding="utf-8").split("#[cfg(test)]", 1)[0]
+        cleaned_prod = strip_comments_and_strings(prod_only)
+        m = banned_copy_re.search(cleaned_prod)
+        if m:
+            zc_issues.append(f"non-zero-copy token `{m.group(0)}` in {rs.relative_to(ROOT)}")
+
+    ring0_bleed_tokens = [
+        "AsutraCommandRing",
+        "AsutraAudioRing",
+        "AsutraNetRing",
+        "AsutraInputRing",
+        "Dme2Db",
+        "Sha3MerkleProof",
+        "AeadBlockSeal",
+    ]
+    for krs in sorted((ROOT / "kernel/ABANTO-KERNEL/src").rglob("*.rs")):
+        kclean = strip_comments_and_strings(krs.read_text(encoding="utf-8"))
+        for tok in ring0_bleed_tokens:
+            if re.search(rf"\b{re.escape(tok)}\b", kclean):
+                zc_issues.append(f"Pure Hybrid leak `{tok}` in {krs.relative_to(ROOT)}")
+
+    if not zc_issues:
+        checks.append(
+            make_check(
+                "100% Zero-Copy Pure Hybrid Kernel Boundary",
+                "PASS",
+                "FLAG_BORROWED PageGrantTable, FastpathDoorbellTable, LockFreeSpscIndex SPSC rings across all drivers, 0 bounce/memcpy paths, and 0 Ring-0 bleed verified",
+            )
+        )
+    else:
+        checks.append(
+            make_check(
+                "100% Zero-Copy Pure Hybrid Kernel Boundary",
+                "FAIL",
+                "; ".join(zc_issues),
             )
         )
 

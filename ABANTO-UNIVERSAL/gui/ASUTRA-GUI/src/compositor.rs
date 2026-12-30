@@ -22,7 +22,7 @@ pub struct CompositeLayer {
 }
 
 /// Complete back-to-front composition plan for a single output frame.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FramePlan {
     /// Ordered layers ready for 2D/3D GPU or software scanout.
     pub layers: [Option<CompositeLayer>; MAX_SURFACES],

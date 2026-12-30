@@ -15,6 +15,7 @@
 #![no_std]
 
 use core::mem::{align_of, size_of};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Major version of the ABANTO IPC wire protocol. Breaking changes increment this.
 pub const ABANTO_IPC_VERSION_MAJOR: u16 = 1;
@@ -43,9 +44,21 @@ pub const ABANTO_SHMEM_FLAG_READ: u32 = 1 << 0;
 pub const ABANTO_SHMEM_FLAG_WRITE: u32 = 1 << 1;
 /// Shared-memory access flag requesting ownership transfer semantics (`bit 2`).
 pub const ABANTO_SHMEM_FLAG_TRANSFER: u32 = 1 << 2;
+/// Shared-memory access flag marking an exclusive zero-copy borrowed page grant (`bit 3`).
+///
+/// While active, the lending domain's writable mapping is revoked (`lender_unmapped`),
+/// guaranteeing zero bounce-buffer copies across protection boundaries.
+pub const ABANTO_SHMEM_FLAG_BORROWED: u32 = 1 << 3;
+/// Canonical short alias for [`ABANTO_SHMEM_FLAG_BORROWED`].
+pub const FLAG_BORROWED: u32 = ABANTO_SHMEM_FLAG_BORROWED;
 /// Bitmask of all recognized v1.x shared-memory access flags.
-pub const ABANTO_SHMEM_FLAGS_KNOWN_MASK: u32 =
-    ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE | ABANTO_SHMEM_FLAG_TRANSFER;
+pub const ABANTO_SHMEM_FLAGS_KNOWN_MASK: u32 = ABANTO_SHMEM_FLAG_READ
+    | ABANTO_SHMEM_FLAG_WRITE
+    | ABANTO_SHMEM_FLAG_TRANSFER
+    | ABANTO_SHMEM_FLAG_BORROWED;
+
+/// Magic tag identifying a zero-copy lock-free SPSC shared ring descriptor ("SPSC").
+pub const ABANTO_SPSC_MAGIC: u32 = 0x5350_5343;
 
 /// Opaque identifier of a registered IPC endpoint within a protection domain.
 #[repr(transparent)]
@@ -235,7 +248,161 @@ impl AbantoSharedWindow {
         if (self.access_flags & !ABANTO_SHMEM_FLAGS_KNOWN_MASK) != 0 {
             return Err(AbantoIpcError::InvalidMemoryWindow);
         }
+        // `FLAG_BORROWED` and full `TRANSFER` are mutually exclusive page-grant modes.
+        if (self.access_flags & ABANTO_SHMEM_FLAG_BORROWED) != 0
+            && (self.access_flags & ABANTO_SHMEM_FLAG_TRANSFER) != 0
+        {
+            return Err(AbantoIpcError::InvalidMemoryWindow);
+        }
         Ok(())
+    }
+
+    /// Returns `true` when this window represents an exclusive zero-copy [`FLAG_BORROWED`] grant.
+    #[inline]
+    pub const fn is_borrowed(&self) -> bool {
+        (self.access_flags & ABANTO_SHMEM_FLAG_BORROWED) != 0
+    }
+}
+
+/// Opaque fastpath doorbell handle signaling a lock-free SPSC ring without payload copying.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AbantoDoorbellId(pub u64);
+
+impl AbantoDoorbellId {
+    /// Sentinel value representing an unbound doorbell.
+    pub const NONE: Self = Self(0);
+
+    /// Returns `true` when the handle references a live fastpath doorbell.
+    #[inline]
+    pub const fn is_valid(self) -> bool {
+        self.0 != 0
+    }
+}
+
+/// Zero-copy wire descriptor binding a lock-free SPSC ring to a [`FLAG_BORROWED`] shared window.
+#[repr(C, align(8))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AbantoSpscRingDesc {
+    /// Protocol magic (`ABANTO_SPSC_MAGIC`).
+    pub magic: u32,
+    /// Power-of-two slot capacity (`>= 2`).
+    pub slot_count: u32,
+    /// Fixed descriptor slot stride in bytes.
+    pub slot_bytes: u32,
+    /// Reserved alignment padding (must be zero).
+    pub reserved: u32,
+    /// Fastpath doorbell notified on producer/consumer state transitions.
+    pub doorbell_id: AbantoDoorbellId,
+    /// Zero-copy capability-checked backing shared window (`FLAG_BORROWED`).
+    pub window: AbantoSharedWindow,
+}
+
+impl AbantoSpscRingDesc {
+    /// Validates SPSC capacity, stride, magic, doorbell, and backing shared window alignment.
+    pub const fn validate(&self, granule_bytes: u64) -> Result<(), AbantoIpcError> {
+        if self.magic != ABANTO_SPSC_MAGIC || self.reserved != 0 {
+            return Err(AbantoIpcError::PolicyViolation);
+        }
+        if self.slot_count < 2 || !self.slot_count.is_power_of_two() || self.slot_bytes == 0 {
+            return Err(AbantoIpcError::PolicyViolation);
+        }
+        if !self.doorbell_id.is_valid() {
+            return Err(AbantoIpcError::PermissionDenied);
+        }
+        self.window.validate_for_granule(granule_bytes)
+    }
+}
+
+/// Zero-unsafe, zero-heap lock-free Single-Producer Single-Consumer (SPSC) atomic ring index.
+///
+/// Uses `Acquire`/`Release` memory ordering so producer and consumer domains coordinate
+/// shared ring slots and fastpath doorbell kicks with zero locks and zero bounce copies.
+#[derive(Debug)]
+pub struct LockFreeSpscIndex {
+    capacity: usize,
+    head: AtomicUsize,
+    tail: AtomicUsize,
+    doorbell_kicks: AtomicU64,
+}
+
+impl LockFreeSpscIndex {
+    /// Creates an empty lock-free SPSC index for `capacity` slots (`capacity >= 2`).
+    pub const fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+            doorbell_kicks: AtomicU64::new(0),
+        }
+    }
+
+    /// Configured ring slot capacity.
+    #[inline]
+    pub const fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Returns the number of committed slots currently queued for the consumer.
+    #[inline]
+    pub fn len(&self) -> usize {
+        let tail = self.tail.load(Ordering::Acquire);
+        let head = self.head.load(Ordering::Acquire);
+        tail.wrapping_sub(head)
+    }
+
+    /// Returns `true` when zero unread slots remain.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Reserves the next physical slot index `(slot_index, next_tail)` if the ring is not full.
+    #[inline]
+    pub fn try_acquire_write_slot(&self) -> Option<(usize, usize)> {
+        if self.capacity == 0 {
+            return None;
+        }
+        let tail = self.tail.load(Ordering::Relaxed);
+        let head = self.head.load(Ordering::Acquire);
+        if tail.wrapping_sub(head) >= self.capacity {
+            return None;
+        }
+        Some((tail % self.capacity, tail.wrapping_add(1)))
+    }
+
+    /// Publishes a previously reserved producer write with `Release` barrier ordering
+    /// and increments the fastpath doorbell signal counter.
+    #[inline]
+    pub fn commit_write(&self, next_tail: usize) -> u64 {
+        self.tail.store(next_tail, Ordering::Release);
+        self.doorbell_kicks.fetch_add(1, Ordering::Release).wrapping_add(1)
+    }
+
+    /// Inspects the oldest unread slot `(slot_index, next_head)` with `Acquire` ordering.
+    #[inline]
+    pub fn try_acquire_read_slot(&self) -> Option<(usize, usize)> {
+        if self.capacity == 0 {
+            return None;
+        }
+        let head = self.head.load(Ordering::Relaxed);
+        let tail = self.tail.load(Ordering::Acquire);
+        if head == tail {
+            return None;
+        }
+        Some((head % self.capacity, head.wrapping_add(1)))
+    }
+
+    /// Advances the consumer cursor with `Release` ordering after reading a slot.
+    #[inline]
+    pub fn commit_read(&self, next_head: usize) {
+        self.head.store(next_head, Ordering::Release);
+    }
+
+    /// Returns the cumulative count of lock-free fastpath doorbell kicks emitted.
+    #[inline]
+    pub fn doorbell_kicks(&self) -> u64 {
+        self.doorbell_kicks.load(Ordering::Acquire)
     }
 }
 
@@ -325,6 +492,8 @@ const _: [(); 8] = [(); size_of::<AbantoVersionOffer>()];
 const _: [(); 64] = [(); size_of::<AbantoIpcHeader>()];
 const _: [(); 8] = [(); align_of::<AbantoIpcHeader>()];
 const _: [(); 32] = [(); size_of::<AbantoSharedWindow>()];
+const _: [(); 56] = [(); size_of::<AbantoSpscRingDesc>()];
+const _: [(); 8] = [(); align_of::<AbantoSpscRingDesc>()];
 const _: [(); 352] = [(); size_of::<AbantoIpcEnvelope>()];
 const _: [(); 8] = [(); align_of::<AbantoIpcEnvelope>()];
 
@@ -418,5 +587,44 @@ mod tests {
             reserved: 0,
         };
         assert_eq!(a.negotiate(incompatible), Err(AbantoIpcError::VersionMismatch));
+    }
+
+    #[test]
+    fn flag_borrowed_and_lock_free_spsc_index_work() {
+        let borrowed = AbantoSharedWindow {
+            region_handle: 11,
+            byte_len: 4096,
+            offset: 0,
+            access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE | FLAG_BORROWED,
+            reserved: 0,
+        };
+        assert!(borrowed.is_borrowed());
+        assert_eq!(borrowed.validate(), Ok(()));
+
+        // Simultaneous BORROWED | TRANSFER must be rejected cleanly.
+        let mut ambiguous = borrowed;
+        ambiguous.access_flags |= ABANTO_SHMEM_FLAG_TRANSFER;
+        assert_eq!(ambiguous.validate(), Err(AbantoIpcError::InvalidMemoryWindow));
+
+        let ring_desc = AbantoSpscRingDesc {
+            magic: ABANTO_SPSC_MAGIC,
+            slot_count: 8,
+            slot_bytes: 32,
+            reserved: 0,
+            doorbell_id: AbantoDoorbellId(3),
+            window: borrowed,
+        };
+        assert_eq!(ring_desc.validate(4096), Ok(()));
+
+        let idx = LockFreeSpscIndex::new(4);
+        assert!(idx.is_empty());
+        let (slot0, nt0) = idx.try_acquire_write_slot().expect("slot 0");
+        assert_eq!(slot0, 0);
+        assert_eq!(idx.commit_write(nt0), 1);
+        assert_eq!(idx.len(), 1);
+        let (r0, nh0) = idx.try_acquire_read_slot().expect("read 0");
+        assert_eq!(r0, 0);
+        idx.commit_read(nh0);
+        assert!(idx.is_empty());
     }
 }

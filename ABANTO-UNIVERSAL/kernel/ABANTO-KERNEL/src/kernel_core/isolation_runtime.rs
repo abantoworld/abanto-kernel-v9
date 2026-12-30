@@ -15,7 +15,9 @@
 //!   3. `asutra-gui.aui` (`AUI8` · Ring-3 Independent Core 03)
 //!   4. `*.adm` drivers & `*.aep` apps (`ADM8` / `AEP8` · Ring-3 isolated domains)
 
-use abanto_ipc_protocol::AbantoEndpointId;
+use abanto_ipc_protocol::{
+    AbantoDoorbellId, AbantoEndpointId, ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE,
+};
 use abanto_kernel_abi::{
     AbantoArchId, AbantoArtifact8Kind, AbantoBootMode, AbantoCapRights, AbantoKernelError,
     Aep8SandboxManifest, ENV8_FLAG_DIRECT_KERNEL,
@@ -24,6 +26,7 @@ use abanto_kernel_abi::{
 use crate::hal::PageGranule;
 use crate::kernel_core::abanto_bin::{load_abanto_bin, ExecutionTier};
 use crate::kernel_core::domain::{DomainId, DomainKind, DomainTable};
+use crate::kernel_core::grants::{FastpathDoorbellTable, PageGrantEntry, PageGrantTable};
 use crate::kernel_core::ipc::IpcRouter;
 use crate::kernel_core::paging::{
     AddressSpaceRegistry, PageMappingSpec, PAGE_PERM_DEVICE, PAGE_PERM_EXEC, PAGE_PERM_READ,
@@ -62,6 +65,10 @@ pub struct IsolationRuntime {
     pub address_spaces: AddressSpaceRegistry,
     /// Zero-copy bounded IPC endpoint router.
     pub ipc: IpcRouter,
+    /// Capability-checked zero-copy `FLAG_BORROWED` page grant registry.
+    pub grants: PageGrantTable,
+    /// Fastpath doorbell registry signaling SPSC shared rings without payload copies.
+    pub doorbells: FastpathDoorbellTable,
 }
 
 impl IsolationRuntime {
@@ -77,7 +84,26 @@ impl IsolationRuntime {
             domains: DomainTable::new(),
             address_spaces: AddressSpaceRegistry::new(kernel_root_phys, granule),
             ipc: IpcRouter::new(),
+            grants: PageGrantTable::new(granule),
+            doorbells: FastpathDoorbellTable::new(),
         }
+    }
+
+    /// Creates a zero-copy `FLAG_BORROWED` page grant and rings its fastpath doorbell.
+    pub fn grant_borrowed_window_with_doorbell(
+        &mut self,
+        lender: DomainId,
+        borrower: DomainId,
+        phys_base: u64,
+        byte_len: u64,
+        rw_flags: u32,
+        doorbell: AbantoDoorbellId,
+    ) -> Result<(PageGrantEntry, u64), AbantoKernelError> {
+        let entry = self
+            .grants
+            .grant_borrowed_pages(lender, borrower, phys_base, byte_len, rw_flags)?;
+        let kicks = self.doorbells.ring_doorbell(doorbell)?;
+        Ok((entry, kicks))
     }
 
     /// Loads a 32-byte `abanto_bin` Ring-3 image (`AOS8`/`AUI8`/`ADM8`/`AEP8`) into its
@@ -409,6 +435,25 @@ mod tests {
             .expect("ipc ok")
             .expect("msg");
         assert_eq!(&recv.payload[..4], b"AEP8");
+
+        // Zero-copy FLAG_BORROWED page grant + Fastpath Doorbell from AEP8 -> ASUTRA-GUI.
+        let gui_bell = rt
+            .doorbells
+            .register_doorbell(m4.gui_engine.domain_id, m4.gui_engine.endpoint)
+            .expect("gui doorbell");
+        let (grant, kicks) = rt
+            .grant_borrowed_window_with_doorbell(
+                m4.live_aep8_app.domain_id,
+                m4.gui_engine.domain_id,
+                0x00E0_0000,
+                8192,
+                ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE,
+                gui_bell,
+            )
+            .expect("zero-copy borrowed grant");
+        assert!(grant.lender_unmapped);
+        assert!(grant.window.is_borrowed());
+        assert_eq!(kicks, 1);
     }
 
     #[test]

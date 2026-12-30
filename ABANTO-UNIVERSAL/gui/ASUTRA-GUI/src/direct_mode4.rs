@@ -220,7 +220,7 @@ mod tests {
         // Escalated AEP8 app requesting MMIO_MAP must be denied cleanly.
         let mut bad_sandbox = sandbox;
         bad_sandbox.requested_caps |= AbantoCapRights::MMIO_MAP.0;
-        assert_eq!(
+        assert!(matches!(
             session.launch_sandboxed_aep8(
                 b"bad.aep",
                 &app_env,
@@ -231,6 +231,6 @@ mod tests {
                 2,
             ),
             Err(Mode4SessionError::Sandbox(AbantoKernelError::CapabilityDenied))
-        );
+        ));
     }
 }

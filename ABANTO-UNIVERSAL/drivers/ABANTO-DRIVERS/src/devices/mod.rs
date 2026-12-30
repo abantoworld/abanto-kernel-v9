@@ -19,7 +19,8 @@ pub mod nvme_adm;
 pub mod usb_xhci_adm;
 
 pub use audio_adm::{
-    AsutraAudioRing, PcmStereoFrame, ASUTRA_AUDIO_RING_FRAMES, AUDIO_CHANNELS, AUDIO_SAMPLE_RATE_HZ,
+    AsutraAudioRing, AudioZeroCopyGrant, PcmStereoFrame, ASUTRA_AUDIO_RING_FRAMES, AUDIO_CHANNELS,
+    AUDIO_SAMPLE_RATE_HZ,
 };
 pub use gpu_adm::{
     AsutraCommandRing, GopScanoutInfo, GpuDrawCommand, VirtioGpuCmdType, VirtioGpuCtrlHdr,

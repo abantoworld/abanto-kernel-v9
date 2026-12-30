@@ -10,13 +10,21 @@
 
 use core::mem::size_of;
 
-/// xHCI capability & operational register offsets.
+use abanto_ipc_protocol::LockFreeSpscIndex;
+
+/// xHCI capability length register offset.
 pub const XHCI_REG_CAPLENGTH: u64 = 0x00;
+/// xHCI structural parameters 1 register offset.
 pub const XHCI_REG_HCSPARAMS1: u64 = 0x04;
+/// xHCI operational USB command register offset.
 pub const XHCI_REG_USBCMD: u64 = 0x00;
+/// xHCI operational USB status register offset.
 pub const XHCI_REG_USBSTS: u64 = 0x04;
+/// xHCI command ring control register offset.
 pub const XHCI_REG_CRCR: u64 = 0x18;
+/// xHCI device context base address array pointer register offset.
 pub const XHCI_REG_DCBAAP: u64 = 0x30;
+/// xHCI operational port status/control (`PORTSC`) base register offset.
 pub const XHCI_REG_PORTSC_BASE: u64 = 0x400;
 
 /// Fixed ring depth of the zero-heap `AsutraInputRing`.
@@ -26,8 +34,11 @@ pub const ASUTRA_INPUT_RING_CAP: usize = 64;
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XhciTrb {
+    /// 64-bit TRB parameter or buffer pointer field.
     pub parameter: u64,
+    /// 32-bit transfer status/length field.
     pub status: u32,
+    /// 32-bit TRB type, cycle bit, and control flags.
     pub control: u32,
 }
 
@@ -37,24 +48,35 @@ const _: [(); 16] = [(); size_of::<XhciTrb>()];
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsbHidKind {
+    /// USB HID keyboard boot/report device.
     Keyboard = 1,
+    /// USB HID pointer/mouse device.
     Mouse = 2,
+    /// USB HID touchscreen digitizer device.
     Touch = 3,
 }
 
 /// Normalized HID event emitted into [`AsutraInputRing`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsbHidEvent {
+    /// HID input device class.
     pub kind: UsbHidKind,
+    /// Originating root hub or downstream port index.
     pub port_id: u8,
+    /// `true` when pressed/active, `false` when released.
     pub pressed: bool,
+    /// HID usage/button code.
     pub code: u16,
+    /// Relative or absolute X axis coordinate.
     pub axis_x: i16,
+    /// Relative or absolute Y axis coordinate.
     pub axis_y: i16,
+    /// Capture timestamp in monotonic nanoseconds.
     pub timestamp_ns: u64,
 }
 
 impl UsbHidEvent {
+    /// Returns a zero-initialized empty HID event slot.
     pub const fn empty() -> Self {
         Self {
             kind: UsbHidKind::Keyboard,
@@ -68,13 +90,12 @@ impl UsbHidEvent {
     }
 }
 
-/// Zero-heap bounded **`AsutraInputRing`** event queue fed by `abanto-usb.adm`.
-#[derive(Clone, Copy, Debug)]
+/// Zero-heap lock-free SPSC shared **`AsutraInputRing`** event queue fed by `abanto-usb.adm`.
+#[derive(Debug)]
 pub struct AsutraInputRing {
     buf: [UsbHidEvent; ASUTRA_INPUT_RING_CAP],
-    head: usize,
-    tail: usize,
-    count: usize,
+    spsc: LockFreeSpscIndex,
+    /// Total incoming HID events dropped due to a full ring.
     pub dropped_count: u64,
 }
 
@@ -85,45 +106,52 @@ impl Default for AsutraInputRing {
 }
 
 impl AsutraInputRing {
+    /// Creates an empty zero-heap lock-free SPSC USB HID input ring.
     pub const fn new() -> Self {
         Self {
             buf: [UsbHidEvent::empty(); ASUTRA_INPUT_RING_CAP],
-            head: 0,
-            tail: 0,
-            count: 0,
+            spsc: LockFreeSpscIndex::new(ASUTRA_INPUT_RING_CAP),
             dropped_count: 0,
         }
     }
 
+    /// Appends one decoded HID event to the lock-free SPSC ring, returning `false` when full.
     pub fn push(&mut self, ev: UsbHidEvent) -> bool {
-        if self.count == ASUTRA_INPUT_RING_CAP {
+        let Some((slot_idx, next_tail)) = self.spsc.try_acquire_write_slot() else {
             self.dropped_count = self.dropped_count.saturating_add(1);
             return false;
-        }
-        self.buf[self.tail] = ev;
-        self.tail = (self.tail + 1) % ASUTRA_INPUT_RING_CAP;
-        self.count += 1;
+        };
+        self.buf[slot_idx] = ev;
+        let _ = self.spsc.commit_write(next_tail);
         true
     }
 
+    /// Pops the oldest queued HID event in lock-free FIFO order.
     pub fn pop(&mut self) -> Option<UsbHidEvent> {
-        if self.count == 0 {
+        let Some((slot_idx, next_head)) = self.spsc.try_acquire_read_slot() else {
             return None;
-        }
-        let ev = self.buf[self.head];
-        self.head = (self.head + 1) % ASUTRA_INPUT_RING_CAP;
-        self.count -= 1;
+        };
+        let ev = self.buf[slot_idx];
+        self.spsc.commit_read(next_head);
         Some(ev)
     }
 
+    /// Returns the number of queued HID events waiting to be consumed.
     #[inline]
-    pub const fn len(&self) -> usize {
-        self.count
+    pub fn len(&self) -> usize {
+        self.spsc.len()
     }
 
+    /// Returns `true` when zero HID events are buffered.
     #[inline]
-    pub const fn is_empty(&self) -> bool {
-        self.count == 0
+    pub fn is_empty(&self) -> bool {
+        self.spsc.is_empty()
+    }
+
+    /// Returns cumulative lock-free doorbell kicks recorded by this input ring.
+    #[inline]
+    pub fn doorbell_kicks(&self) -> u64 {
+        self.spsc.doorbell_kicks()
     }
 }
 

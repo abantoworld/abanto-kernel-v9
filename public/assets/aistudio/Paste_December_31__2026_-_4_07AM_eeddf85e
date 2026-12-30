@@ -1,0 +1,984 @@
+==> Verifying 3 custom bare-metal target JSON specs...
+    [OK] tools/build/targets/x86_64-abanto-none.json
+    [OK] tools/build/targets/aarch64-abanto-none.json
+    [OK] tools/build/targets/riscv64-abanto-none.json
+==> Running ABANTO-KERNEL v9.0 static & Cargo verification...
+
+--- [CARGO FAIL] `cargo test --workspace` (exit 101) — last 40 lines of stderr ---
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:120:5
+    |
+120 |     pub const fn len(&self) -> usize {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:125:5
+    |
+125 |     pub const fn is_empty(&self) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Some errors have detailed explanations: E0277, E0658.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `abanto-kernel` (lib) due to 17 previous errors
+warning: build failed, waiting for other jobs to finish...
+error[E0369]: cannot compare `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` to `Result<_, direct_mode4::Mode4SessionError>`
+   --> gui/ASUTRA-GUI/src/direct_mode4.rs:223:9
+    |
+223 | /         assert_eq!(
+224 | |             session.launch_sandboxed_aep8(
+225 | |                 b"bad.aep",
+226 | |                 &app_env,
+...   |
+233 | |             Err(Mode4SessionError::Sandbox(AbantoKernelError::CapabilityDenied))
+234 | |         );
+    | |         ^
+    | |         |
+    | |_________Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>
+    |           Result<_, direct_mode4::Mode4SessionError>
+    |
+note: `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` does not implement `PartialEq<Result<_, direct_mode4::Mode4SessionError>>`
+   --> /home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:558:1
+    |
+558 | pub enum Result<T, E> {
+    | ^^^^^^^^^^^^^^^^^^^^^ `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` is defined in another crate
+
+For more information about this error, try `rustc --explain E0369`.
+error: could not compile `asutra-gui` (lib test) due to 1 previous error
+warning: `abanto-drivers` (lib) generated 125 warnings
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-contracts-x86` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/x86_64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: rustc-abi: invalid rustc abi: 'x86-softfloat'. allowed values: 'softfloat', 'x86-sse2', 'powerpc-spe', 'sparc-v8plus' at line 15 column 30
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `x86_64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-contracts-arm64` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: target feature `neon` is required by the ABI but gets disabled in target spec
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-contracts-riscv64` (exit 101) — last 6 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/riscv64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: could not create LLVM MCSubtargetInfo for triple: riscv64gc-unknown-none-elf: No available targets are compatible with triple "riscv64gc-unknown-none-elf"
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-boot-x86` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/x86_64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: rustc-abi: invalid rustc abi: 'x86-softfloat'. allowed values: 'softfloat', 'x86-sse2', 'powerpc-spe', 'sparc-v8plus' at line 15 column 30
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `x86_64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-boot-arm64` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: target feature `neon` is required by the ABI but gets disabled in target spec
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-boot-riscv64` (exit 101) — last 6 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/riscv64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: could not create LLVM MCSubtargetInfo for triple: riscv64gc-unknown-none-elf: No available targets are compatible with triple "riscv64gc-unknown-none-elf"
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-kernel-x86` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/x86_64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: rustc-abi: invalid rustc abi: 'x86-softfloat'. allowed values: 'softfloat', 'x86-sse2', 'powerpc-spe', 'sparc-v8plus' at line 15 column 30
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `x86_64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-kernel-arm64` (exit 101) — last 9 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: target feature `neon` is required by the ABI but gets disabled in target spec
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `aarch64-unknown-none`?
+--- [end cargo stderr] ---
+
+
+--- [CARGO FAIL] `cargo check-kernel-riscv64` (exit 101) — last 6 lines of stderr ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/riscv64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: could not create LLVM MCSubtargetInfo for triple: riscv64gc-unknown-none-elf: No available targets are compatible with triple "riscv64gc-unknown-none-elf"
+--- [end cargo stderr] ---
+
+ABANTO-KERNEL (AK) v9.0 — Static & Architecture Audit
+============================================================
+[PASS   ] Repository Structure: 20/20 required directories present
+[PASS   ] Bare-Metal Target Specs (3 Arches): x86_64, AArch64, and RISC-V 64 target JSON specs valid
+[PASS   ] #![no_std] & Zero-Heap Ring-0 Policy: 11/11 crates declare #![no_std]; 0 std:: violations; 0 alloc:: in kernel
+[PASS   ] Static Rust Delimiter Balance: 74/74 Rust source files pass delimiter balance check
+[PASS   ] Strict Independence Boundaries: 10/10 Cargo manifests satisfy Kernel/OS/GUI/CLI/Driver isolation
+[PASS   ] Original Syntax (Zero Foreign Kernel Copy): 74/74 Rust files free of Linux/POSIX/Windows/X11/Wayland identifiers
+[PASS   ] Strict abanto-kernel Naming Only: 0 legacy prefix hits across all Rust, Cargo, linker, asm, JSON, and script files
+[PASS   ] 32-Byte Envelope Contract (AKB8/AOS8/AUI8/ADM8/AEP8): All 5 canonical magics and compile-time 32-byte / 8-byte-align assertions locked
+[PASS   ] AKB8 Core Subsystems (Tier 0/1/2/4): SMP wakeup, W^X paging & CR3 isolation, Kani proofs, AFS24 GPT scan, abanto_bin, and VfsDispatch present
+[PASS   ] AOS8 Core Subsystems (Ring-3): FsClient (abanto://, usb0://), 0xAB80 Mesh, apm hot-swap, and CLI (ls/mkdir/write/cat/rm/snap/db) present
+[PASS   ] AUI8 Core Subsystems (Ring-3): Lock-free ASBC glass UI, apm GUI manager, > RUN APP launcher, and live .aep compositor present
+[PASS   ] ADM8 AFS-ULTIMA (abantofs.adm / v25): 10-subsystem AFS-ULTIMA (0xAF240001, horizon 2426, ChaCha20-Poly1305, SHA3-256 Merkle, DME2, RS(512,480)) present
+[PASS   ] Hardware Bootstrap Layer (boot-manager/): Independent #![no_std] boot planner, 32-byte ABBT handoff, 4 mode profiles, CR3/TTBR0/satp layout, and xAPIC/GIC/PLIC handoff present
+[PASS   ] Multi-Architecture Backend & W^X Linker Scripts: x86_64/AArch64/RISC-V 64 global_asm! _start, entry.S -> abanto_kernel_rust_entry, Mode 4 3-binary gate, W^X linker.ld, GDT/IDT/EL2->EL1/stvec, CR3/TTBR0/satp, xAPIC/GIC/PLIC, timers & SMP verified
+[PASS   ] Pure Kernel Boundary & Isolated ADM8 Drivers: 0 OS/GUI/device drivers inside abanto-kernel; NVMe/USB/GPU/Network/Audio/Input isolated as Ring-3 ADM8
+[PASS   ] 4-Way Isolation Runtime, AEP8 Sandbox & Mode 4 Proof: abanto_bin 4-way CR3/TTBR0/satp + IPC spawn, 32-byte AEP8 sandbox lock, and OS-free Mode 4 live .aep boot verified
+[PASS   ] Real Crypto, GF(2^8) RS(512,480) & Live Hot-Swap: RFC 8439 ChaCha20-Poly1305, FIPS 202 SHA3-256 Merkle, GF(2^8) RS(512,480)/RS(255,223), NVMe IPC, VfsDispatch swap & apm rollback verified (zero heap)
+[PASS   ] All Device Support & Driver Quarantine Flow: PCIe ECAM/ACPI/FDT/xHCI discovery, DMA/MMIO cap guard & revoke, 6 isolated Ring-3 .adm drivers, and DriverRegistry quarantine/hot-swap verified
+[FAIL   ] Rust Build, Unit Tests & 3-Arch Checks: cargo test --workspace (exit 101); cargo check-contracts-x86 (exit 101); cargo check-contracts-arm64 (exit 101); cargo check-contracts-riscv64 (exit 101); cargo check-boot-x86 (exit 101); cargo check-boot-arm64 (exit 101); cargo check-boot-riscv64 (exit 101); cargo check-kernel-x86 (exit 101); cargo check-kernel-arm64 (exit 101); cargo check-kernel-riscv64 (exit 101)
+[NOT RUN] Live Hardware / QEMU Boot: No bootable binary linked yet; hardware entry assembly, MMU/GIC/PLIC writes, and QEMU run pending.
+------------------------------------------------------------
+Audit result: FAIL
+ERROR: verify-phase1.py --run-cargo failed. Running direct Cargo diagnostics...
+--- Direct diagnostic: cargo check-contracts-x86 ---
+error: failed to run `rustc` to learn about target-specific information
+
+Caused by:
+  process didn't exit successfully: `/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/bin/rustc - --crate-name ___ --print=file-names --target /home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/tools/build/targets/x86_64-abanto-none.json -Zunstable-options --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 1)
+  --- stderr
+  error: error loading target specification: rustc-abi: invalid rustc abi: 'x86-softfloat'. allowed values: 'softfloat', 'x86-sse2', 'powerpc-spe', 'sparc-v8plus' at line 15 column 30
+   |
+   = help: run `rustc --print target-list` for a list of built-in targets
+   = help: did you mean `x86_64-unknown-none`?
+
+--- Direct diagnostic: cargo test --lib ---
+   Compiling abanto-driver-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/driver-api)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+   Compiling abanto-drivers v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/drivers/ABANTO-DRIVERS)
+   Compiling asutra-gui v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/gui/ASUTRA-GUI)
+error[E0369]: cannot compare `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` to `Result<_, direct_mode4::Mode4SessionError>`
+   --> gui/ASUTRA-GUI/src/direct_mode4.rs:223:9
+    |
+223 | /         assert_eq!(
+224 | |             session.launch_sandboxed_aep8(
+225 | |                 b"bad.aep",
+226 | |                 &app_env,
+...   |
+233 | |             Err(Mode4SessionError::Sandbox(AbantoKernelError::CapabilityDenied))
+234 | |         );
+    | |         ^
+    | |         |
+    | |_________Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>
+    |           Result<_, direct_mode4::Mode4SessionError>
+    |
+note: `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` does not implement `PartialEq<Result<_, direct_mode4::Mode4SessionError>>`
+   --> /home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:558:1
+    |
+558 | pub enum Result<T, E> {
+    | ^^^^^^^^^^^^^^^^^^^^^ `Result<(AepLaunchRequest, AsbcFrame, FramePlan), direct_mode4::Mode4SessionError>` is defined in another crate
+
+   Compiling abanto-os v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/os/ABANTO-OS)
+For more information about this error, try `rustc --explain E0369`.
+error: could not compile `asutra-gui` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:20:5
+   |
+20 |     pub left: i16,
+   |     ^^^^^^^^^^^^^
+   |
+   = note: requested on the command line with `-W missing-docs`
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:21:5
+   |
+21 |     pub right: i16,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated constant
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:25:5
+   |
+25 |     pub const SILENCE: Self = Self { left: 0, right: 0 };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:35:5
+   |
+35 |     pub underrun_count: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:36:5
+   |
+36 |     pub overrun_count: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:46:5
+   |
+46 |     pub const fn new() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+  --> drivers/ABANTO-DRIVERS/src/devices/audio_adm.rs:91:5
+   |
+91 |     pub const fn buffered_frames(&self) -> usize {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:20:5
+   |
+20 |     GetDisplayInfo = 0x0100,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:21:5
+   |
+21 |     ResourceCreate2d = 0x0101,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:22:5
+   |
+22 |     SetScanout = 0x0103,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:23:5
+   |
+23 |     ResourceFlush = 0x0104,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:24:5
+   |
+24 |     TransferToHost2d = 0x0105,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:31:5
+   |
+31 |     pub cmd_type: u32,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:32:5
+   |
+32 |     pub flags: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:33:5
+   |
+33 |     pub fence_id: u64,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:34:5
+   |
+34 |     pub ctx_id: u32,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:35:5
+   |
+35 |     pub padding: u32,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:43:5
+   |
+43 |     pub fb_phys_base: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:44:5
+   |
+44 |     pub width: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:45:5
+   |
+45 |     pub height: u32,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:46:5
+   |
+46 |     pub stride_pixels: u32,
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:47:5
+   |
+47 |     pub bytes_per_pixel: u8,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:64:5
+   |
+64 |     pub hdr: VirtioGpuCtrlHdr,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:65:5
+   |
+65 |     pub resource_id: u32,
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:66:5
+   |
+66 |     pub x: u32,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:67:5
+   |
+67 |     pub y: u32,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:68:5
+   |
+68 |     pub w: u32,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:69:5
+   |
+69 |     pub h: u32,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:73:5
+   |
+73 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+   --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:107:5
+    |
+107 |     pub const fn new() -> Self {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:116:5
+    |
+116 |     pub fn submit(&mut self, cmd: GpuDrawCommand) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:126:5
+    |
+126 |     pub fn drain_next(&mut self) -> Option<GpuDrawCommand> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/gpu_adm.rs:137:5
+    |
+137 |     pub const fn len(&self) -> usize {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:17:5
+   |
+17 |     pub source_kind: UsbHidKind,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:18:5
+   |
+18 |     pub pressed: bool,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:19:5
+   |
+19 |     pub code: u16,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:20:5
+   |
+20 |     pub x: i16,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:21:5
+   |
+21 |     pub y: i16,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:22:5
+   |
+22 |     pub timestamp_ns: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:26:5
+   |
+26 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:45:5
+   |
+45 |     pub key_events: u64,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:46:5
+   |
+46 |     pub pointer_events: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:47:5
+   |
+47 |     pub touch_events: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/input_adm.rs:57:5
+   |
+57 |     pub const fn new() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:22:5
+   |
+22 |     pub flags: u8,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:23:5
+   |
+23 |     pub gso_type: u8,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:24:5
+   |
+24 |     pub hdr_len: u16,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:25:5
+   |
+25 |     pub gso_size: u16,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:26:5
+   |
+26 |     pub csum_start: u16,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:27:5
+   |
+27 |     pub csum_offset: u16,
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:28:5
+   |
+28 |     pub num_buffers: u16,
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:36:5
+   |
+36 |     pub dma_addr: u64,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:37:5
+   |
+37 |     pub byte_len: u16,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:38:5
+   |
+38 |     pub is_wifi: bool,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:39:5
+   |
+39 |     pub vlan_id: u16,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:43:5
+   |
+43 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/net_virtio_adm.rs:69:5
+   |
+69 |     pub const fn new(dma_base: u64, dma_len: u64) -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:15:1
+   |
+15 | pub const NVME_REG_VS: u64 = 0x0008;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:16:1
+   |
+16 | pub const NVME_REG_INTMS: u64 = 0x000C;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:17:1
+   |
+17 | pub const NVME_REG_CC: u64 = 0x0014;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:18:1
+   |
+18 | pub const NVME_REG_CSTS: u64 = 0x001C;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:19:1
+   |
+19 | pub const NVME_REG_AQA: u64 = 0x0024;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:20:1
+   |
+20 | pub const NVME_REG_ASQ: u64 = 0x0028;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:21:1
+   |
+21 | pub const NVME_REG_ACQ: u64 = 0x0030;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:22:1
+   |
+22 | pub const NVME_REG_SQ0_TDBL: u64 = 0x1000;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:23:1
+   |
+23 | pub const NVME_REG_CQ0_HDBL: u64 = 0x1004;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:35:5
+   |
+35 |     IoWrite = 0x01,
+   |     ^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:36:5
+   |
+36 |     IoRead = 0x02,
+   |     ^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:37:5
+   |
+37 |     CreateIoCq = 0x05,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:38:5
+   |
+38 |     CreateIoSq = 0x01 | 0x80,
+   |     ^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:39:5
+   |
+39 |     Identify = 0x06,
+   |     ^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:46:5
+   |
+46 |     pub opcode: u8,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:47:5
+   |
+47 |     pub flags: u8,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:48:5
+   |
+48 |     pub command_id: u16,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:49:5
+   |
+49 |     pub nsid: u32,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:50:5
+   |
+50 |     pub reserved: [u32; 2],
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:51:5
+   |
+51 |     pub mptr: u64,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:52:5
+   |
+52 |     pub prp1: u64,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:53:5
+   |
+53 |     pub prp2: u64,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:54:5
+   |
+54 |     pub cdw10: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:55:5
+   |
+55 |     pub cdw11: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:56:5
+   |
+56 |     pub cdw12: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:57:5
+   |
+57 |     pub cdw13: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:58:5
+   |
+58 |     pub cdw14: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:59:5
+   |
+59 |     pub cdw15: u32,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:63:5
+   |
+63 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:87:5
+   |
+87 |     pub dw0: u32,
+   |     ^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:88:5
+   |
+88 |     pub reserved: u32,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:89:5
+   |
+89 |     pub sq_head: u16,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:90:5
+   |
+90 |     pub sq_id: u16,
+   |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:91:5
+   |
+91 |     pub command_id: u16,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:97:5
+   |
+97 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:109:5
+    |
+109 |     pub const fn phase(self) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:114:5
+    |
+114 |     pub const fn status_code(self) -> u16 {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:129:5
+    |
+129 |     QueueFull = 1,
+    |     ^^^^^^^^^
+
+warning: missing documentation for a variant
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:130:5
+    |
+130 |     InvalidDmaBuffer = 2,
+    |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:131:5
+    |
+131 |     ZeroBlockCount = 3,
+    |     ^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:145:5
+    |
+145 |     pub bar0_base: u64,
+    |     ^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+   --> drivers/ABANTO-DRIVERS/src/devices/nvme_adm.rs:146:5
+    |
+146 |     pub submitted_count: u64,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:15:1
+   |
+15 | pub const XHCI_REG_HCSPARAMS1: u64 = 0x04;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:16:1
+   |
+16 | pub const XHCI_REG_USBCMD: u64 = 0x00;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:17:1
+   |
+17 | pub const XHCI_REG_USBSTS: u64 = 0x04;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:18:1
+   |
+18 | pub const XHCI_REG_CRCR: u64 = 0x18;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:19:1
+   |
+19 | pub const XHCI_REG_DCBAAP: u64 = 0x30;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a constant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:20:1
+   |
+20 | pub const XHCI_REG_PORTSC_BASE: u64 = 0x400;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:29:5
+   |
+29 |     pub parameter: u64,
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:30:5
+   |
+30 |     pub status: u32,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:31:5
+   |
+31 |     pub control: u32,
+   |     ^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:40:5
+   |
+40 |     Keyboard = 1,
+   |     ^^^^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:41:5
+   |
+41 |     Mouse = 2,
+   |     ^^^^^
+
+warning: missing documentation for a variant
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:42:5
+   |
+42 |     Touch = 3,
+   |     ^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:48:5
+   |
+48 |     pub kind: UsbHidKind,
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:49:5
+   |
+49 |     pub port_id: u8,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:50:5
+   |
+50 |     pub pressed: bool,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:51:5
+   |
+51 |     pub code: u16,
+   |     ^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:52:5
+   |
+52 |     pub axis_x: i16,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:53:5
+   |
+53 |     pub axis_y: i16,
+   |     ^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:54:5
+   |
+54 |     pub timestamp_ns: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:58:5
+   |
+58 |     pub const fn empty() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a struct field
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:78:5
+   |
+78 |     pub dropped_count: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for an associated function
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:88:5
+   |
+88 |     pub const fn new() -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+  --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:98:5
+   |
+98 |     pub fn push(&mut self, ev: UsbHidEvent) -> bool {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:109:5
+    |
+109 |     pub fn pop(&mut self) -> Option<UsbHidEvent> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:120:5
+    |
+120 |     pub const fn len(&self) -> usize {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: missing documentation for a method
+   --> drivers/ABANTO-DRIVERS/src/devices/usb_xhci_adm.rs:125:5
+    |
+125 |     pub const fn is_empty(&self) -> bool {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `abanto-drivers` (lib test) generated 125 warnings
+Error: Process completed with exit code 1.
+1s
+0s
+0s
+1s
+0s
+0s
+0s

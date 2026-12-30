@@ -10,7 +10,7 @@
 //! [`KernelRuntime::dispatch_syscall`] — keeping one single kernel core with
 //! zero duplicated policy logic.
 
-use abanto_ipc_protocol::AbantoEndpointId;
+use abanto_ipc_protocol::{AbantoCapToken, AbantoDoorbellId, AbantoEndpointId};
 use abanto_kernel_abi::{
     AbantoCapRights, AbantoKernelError, AbantoSyscallFrame, AbantoSyscallId, ABANTO_KERNEL_ABI_MAJOR,
     ABANTO_KERNEL_ABI_MINOR,
@@ -19,6 +19,7 @@ use abanto_kernel_abi::{
 use crate::hal::{ArchDescriptor, DeviceProfileHint, PowerThermalHal, TimerHal};
 use crate::kernel_core::diag::DiagRing;
 use crate::kernel_core::domain::{DomainId, DomainKind, DomainTable};
+use crate::kernel_core::grants::{FastpathDoorbellTable, PageGrantTable};
 use crate::kernel_core::ipc::IpcRouter;
 use crate::kernel_core::scheduler::{Scheduler, ThreadPriority};
 use crate::kernel_core::security::check_rights_attenuation;
@@ -36,6 +37,10 @@ pub struct KernelRuntime {
     pub scheduler: Scheduler,
     /// Capability-checked bounded IPC endpoint router.
     pub ipc: IpcRouter,
+    /// Capability-checked zero-copy `FLAG_BORROWED` page-grant registry.
+    pub grants: PageGrantTable,
+    /// Fastpath doorbell registry signaling lock-free SPSC rings with zero copy.
+    pub doorbells: FastpathDoorbellTable,
     /// Bounded early diagnostic log ring.
     pub diag: DiagRing,
     /// True when firmware provided a linear framebuffer.
@@ -60,6 +65,8 @@ impl KernelRuntime {
             domains: DomainTable::new(),
             scheduler: Scheduler::new(),
             ipc: IpcRouter::new(),
+            grants: PageGrantTable::new(arch.granule),
+            doorbells: FastpathDoorbellTable::new(),
             diag: DiagRing::new(),
             has_framebuffer: framebuffer_phys != 0 && framebuffer_dims != 0,
             framebuffer_phys,
@@ -80,6 +87,8 @@ impl KernelRuntime {
             0x0102 => Some(AbantoSyscallId::IpcSend),
             0x0103 => Some(AbantoSyscallId::IpcReceive),
             0x0104 => Some(AbantoSyscallId::IpcCall),
+            0x0105 => Some(AbantoSyscallId::DoorbellRegister),
+            0x0106 => Some(AbantoSyscallId::DoorbellRing),
             0x0201 => Some(AbantoSyscallId::MemMapAnon),
             0x0202 => Some(AbantoSyscallId::MemUnmap),
             0x0203 => Some(AbantoSyscallId::MemGrantCreate),
@@ -89,6 +98,7 @@ impl KernelRuntime {
             0x0207 => Some(AbantoSyscallId::MmioMap),
             0x0208 => Some(AbantoSyscallId::DmaWindowCreate),
             0x0209 => Some(AbantoSyscallId::DmaWindowSync),
+            0x020A => Some(AbantoSyscallId::MemGrantReturn),
             0x0301 => Some(AbantoSyscallId::CapAttenuate),
             0x0302 => Some(AbantoSyscallId::CapRevoke),
             0x0303 => Some(AbantoSyscallId::CapInspect),
@@ -172,6 +182,35 @@ impl KernelRuntime {
                 Ok(ep) => Ok((AbantoKernelError::Ok as i64, ep.0)),
                 Err(_) => Err(AbantoKernelError::Busy),
             },
+            AbantoSyscallId::DoorbellRegister => {
+                let db = self
+                    .doorbells
+                    .register_doorbell(caller, AbantoEndpointId(frame.args[0]))?;
+                Ok((AbantoKernelError::Ok as i64, db.0))
+            }
+            AbantoSyscallId::DoorbellRing => {
+                let kicks = self
+                    .doorbells
+                    .ring_doorbell(AbantoDoorbellId(frame.args[0]))?;
+                Ok((AbantoKernelError::Ok as i64, kicks))
+            }
+            AbantoSyscallId::MemGrantCreate => {
+                // Zero-copy FLAG_BORROWED page grant: args = [borrower_domain, phys_base, byte_len, rw_flags]
+                let entry = self.grants.grant_borrowed_pages(
+                    caller,
+                    DomainId(frame.args[0] as u32),
+                    frame.args[1],
+                    frame.args[2],
+                    frame.args[3] as u32,
+                )?;
+                Ok((AbantoKernelError::Ok as i64, entry.grant_cap.0))
+            }
+            AbantoSyscallId::MemGrantReturn => {
+                let lender = self
+                    .grants
+                    .return_borrowed_pages(caller, AbantoCapToken(frame.args[0]))?;
+                Ok((AbantoKernelError::Ok as i64, lender.0 as u64))
+            }
             AbantoSyscallId::CapAttenuate => {
                 let desc = self.domains.get(caller).ok_or(AbantoKernelError::NotFound)?;
                 let child = check_rights_attenuation(desc.rights, AbantoCapRights(frame.args[0]))
@@ -238,7 +277,6 @@ impl KernelRuntime {
             | AbantoSyscallId::IpcCall
             | AbantoSyscallId::MemMapAnon
             | AbantoSyscallId::MemUnmap
-            | AbantoSyscallId::MemGrantCreate
             | AbantoSyscallId::MemProtect
             | AbantoSyscallId::SharedWindowMap
             | AbantoSyscallId::SharedWindowUnmap
@@ -338,5 +376,46 @@ mod tests {
         };
         rt.dispatch_syscall(DomainId::KERNEL, &mut pwr, &timer, &mut power);
         assert!(power.rebooted);
+
+        // Zero-copy page grant + fastpath doorbell syscalls
+        let ep_id = rt.ipc.create_endpoint(DomainId(2)).expect("ep");
+        let mut reg_db = AbantoSyscallFrame {
+            id: AbantoSyscallId::DoorbellRegister as u64,
+            args: [ep_id.0, 0, 0, 0, 0, 0],
+            ret: -1,
+            ret_aux: 0,
+        };
+        rt.dispatch_syscall(DomainId(2), &mut reg_db, &timer, &mut power);
+        assert_eq!(reg_db.ret, AbantoKernelError::Ok as i64);
+
+        let mut ring_db = AbantoSyscallFrame {
+            id: AbantoSyscallId::DoorbellRing as u64,
+            args: [reg_db.ret_aux, 0, 0, 0, 0, 0],
+            ret: -1,
+            ret_aux: 0,
+        };
+        rt.dispatch_syscall(DomainId(1), &mut ring_db, &timer, &mut power);
+        assert_eq!(ring_db.ret, AbantoKernelError::Ok as i64);
+        assert_eq!(ring_db.ret_aux, 1);
+
+        let mut grant = AbantoSyscallFrame {
+            id: AbantoSyscallId::MemGrantCreate as u64,
+            args: [3, 0x0090_0000, 4096, 3, 0, 0],
+            ret: -1,
+            ret_aux: 0,
+        };
+        rt.dispatch_syscall(DomainId(4), &mut grant, &timer, &mut power);
+        assert_eq!(grant.ret, AbantoKernelError::Ok as i64);
+        let grant_cap = AbantoCapToken(grant.ret_aux);
+
+        let mut ret_grant = AbantoSyscallFrame {
+            id: AbantoSyscallId::MemGrantReturn as u64,
+            args: [grant_cap.0, 0, 0, 0, 0, 0],
+            ret: -1,
+            ret_aux: 0,
+        };
+        rt.dispatch_syscall(DomainId(3), &mut ret_grant, &timer, &mut power);
+        assert_eq!(ret_grant.ret, AbantoKernelError::Ok as i64);
+        assert_eq!(ret_grant.ret_aux, 4);
     }
 }

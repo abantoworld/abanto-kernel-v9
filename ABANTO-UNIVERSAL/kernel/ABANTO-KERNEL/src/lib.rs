@@ -19,7 +19,11 @@ pub mod boot;
 pub mod hal;
 pub mod kernel_core;
 
-pub use abanto_ipc_protocol::{AbantoCapToken, AbantoEndpointId, AbantoIpcError, AbantoIpcHeader};
+pub use abanto_ipc_protocol::{
+    AbantoCapToken, AbantoDoorbellId, AbantoEndpointId, AbantoIpcError, AbantoIpcHeader,
+    AbantoSharedWindow, AbantoSpscRingDesc, LockFreeSpscIndex, ABANTO_SHMEM_FLAG_BORROWED,
+    FLAG_BORROWED,
+};
 pub use abanto_kernel_abi::{
     pack_abi_version, unpack_abi_version, AbantoArtifact8Kind, AbantoEnvelope8, AbantoArchId,
     AbantoArtifactHeader, AbantoArtifactKind, AbantoBootDescriptor, AbantoBootMode, AbantoCapRights,
@@ -70,6 +74,10 @@ pub use kernel_core::artifact::{
 pub use kernel_core::diag::{DiagRing, DIAG_RING_BYTES};
 pub use kernel_core::domain::{
     DomainDescriptor, DomainId, DomainKind, DomainState, DomainTable, MAX_DOMAINS,
+};
+pub use kernel_core::grants::{
+    DoorbellSlot, FastpathDoorbellTable, PageGrantEntry, PageGrantTable, MAX_DOORBELLS,
+    MAX_PAGE_GRANTS,
 };
 pub use kernel_core::ipc::{
     empty_envelope, IpcEndpoint, IpcRouter, IPC_QUEUE_CAPACITY, MAX_IPC_ENDPOINTS,

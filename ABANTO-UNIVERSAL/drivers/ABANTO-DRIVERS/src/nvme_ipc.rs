@@ -15,7 +15,7 @@ use abanto_ipc_protocol::{
     AbantoIpcKind, AbantoQueuePolicy, AbantoSharedWindow, ABANTO_IPC_ENVELOPE_MAGIC,
     ABANTO_IPC_MAX_ATTACHED_CAPS, ABANTO_IPC_MAX_INLINE_BYTES, ABANTO_IPC_TIMEOUT_POLL,
     ABANTO_IPC_VERSION_MAJOR, ABANTO_IPC_VERSION_MINOR, ABANTO_SHMEM_FLAG_READ,
-    ABANTO_SHMEM_FLAG_WRITE,
+    ABANTO_SHMEM_FLAG_WRITE, FLAG_BORROWED,
 };
 
 /// Block I/O operation codes exchanged between `abantofs.adm` and `abanto-nvme.adm`.
@@ -84,6 +84,7 @@ impl NvmeIpcClient {
         match opcode {
             NvmeIpcOpcode::ReadBlocks => {
                 if req.block_count == 0
+                    || !req.window.is_borrowed()
                     || (req.window.access_flags & ABANTO_SHMEM_FLAG_WRITE) == 0
                 {
                     return Err(AbantoIpcError::InvalidMemoryWindow);
@@ -92,6 +93,7 @@ impl NvmeIpcClient {
             }
             NvmeIpcOpcode::WriteBlocks => {
                 if req.block_count == 0
+                    || !req.window.is_borrowed()
                     || (req.window.access_flags & ABANTO_SHMEM_FLAG_READ) == 0
                 {
                     return Err(AbantoIpcError::InvalidMemoryWindow);
@@ -180,7 +182,7 @@ mod tests {
             region_handle: 9,
             byte_len: 4096,
             offset: 0,
-            access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE,
+            access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE | FLAG_BORROWED,
             reserved: 0,
         };
         let env = client
