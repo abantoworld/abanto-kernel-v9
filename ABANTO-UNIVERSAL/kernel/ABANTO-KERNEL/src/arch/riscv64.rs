@@ -268,10 +268,10 @@ impl Rv64SbiHsmStart {
     }
 }
 
-/// Canonical `RISC-V 64` OpenSBI S-mode `_start` entry via `core::arch::global_asm!`.
-///
-/// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
-/// compiles cleanly on every platform.
+// Canonical `RISC-V 64` OpenSBI S-mode `_start` entry via `core::arch::global_asm!`.
+//
+// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
+// compiles cleanly on every platform.
 #[cfg(all(target_os = "none", target_arch = "riscv64"))]
 core::arch::global_asm!(
     ".section .text.boot, \"ax\"",

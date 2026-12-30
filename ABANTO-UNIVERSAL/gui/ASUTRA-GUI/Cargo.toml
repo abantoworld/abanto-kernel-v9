@@ -13,6 +13,12 @@ description = "ASUTRA-GUI (asutra-gui.aui) independent GPU-native graphical engi
 default = ["backend-os-adapter", "backend-direct-kernel"]
 backend-os-adapter = ["dep:abanto-os-api"]
 backend-direct-kernel = ["dep:abanto-kernel-abi"]
+bare-metal-bin = []
+
+[[bin]]
+name = "asutra-gui-aui"
+path = "src/bin/asutra_gui.rs"
+required-features = ["bare-metal-bin"]
 
 [dependencies]
 # Strict independence: GUI consumes only published GUI, IPC, kernel ABI, or optional OS contracts.

@@ -7,6 +7,14 @@ license.workspace = true
 authors.workspace = true
 description = "ABANTO-OS independent system services layer skeleton (Phase 4 NOT IMPLEMENTED)"
 
+[features]
+bare-metal-bin = []
+
+[[bin]]
+name = "abanto-os-aos"
+path = "src/bin/abanto_os.rs"
+required-features = ["bare-metal-bin"]
+
 [dependencies]
 # Strict independence: OS talks through versioned contracts only. Zero GUI dependency.
 abanto-os-api = { path = "../../contracts/os-api" }

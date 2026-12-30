@@ -10,6 +10,7 @@
 //! backends live under `arch/{x86_64,aarch64,riscv64}` inside the same single
 //! `abanto-kernel` crate (never separate kernel forks).
 
+pub mod baremetal;
 pub mod bus;
 pub mod discovery;
 pub mod dma;

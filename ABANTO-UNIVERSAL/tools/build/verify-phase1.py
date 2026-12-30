@@ -285,10 +285,386 @@ def run_cargo_checks(root: Path = ROOT) -> list[str]:
     return failed_cmds
 
 
+ARCH_BOOT_SPECS = [
+    ("x86_64", "tools/build/targets/x86_64-abanto-none.json", "x86_64-abanto-none"),
+    ("aarch64", "tools/build/targets/aarch64-abanto-none.json", "aarch64-abanto-none"),
+    ("riscv64", "tools/build/targets/riscv64-abanto-none.json", "riscv64-abanto-none"),
+]
+
+
+def _run_checked_step(cmd: list[str], cwd: Path, label: str) -> str | None:
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if proc.returncode == 0:
+        return None
+    raw_err = (proc.stderr or "").strip()
+    raw_out = (proc.stdout or "").strip()
+    diag_text = raw_err if raw_err else raw_out
+    err_blocks = extract_error_blocks(diag_text) if diag_text else []
+    print(f"\n--- [BOOT BUILD FAIL] {label} (exit {proc.returncode}) ---", file=sys.stderr)
+    if err_blocks:
+        for line in err_blocks:
+            print(line, file=sys.stderr)
+    for line in (diag_text.splitlines()[-40:] if diag_text else ["<no output>"]):
+        print(line, file=sys.stderr)
+    return f"{label} (exit {proc.returncode})"
+
+
+def build_bootable_binaries(root: Path = ROOT) -> tuple[bool, list[str]]:
+    sdk_root = root.parent / "ABANTO-DEV-SDK"
+    boot_root = root / "target" / "abanto-boot"
+    issues: list[str] = []
+
+    for arch_name, target_rel, target_triple in ARCH_BOOT_SPECS:
+        target_path = root / target_rel
+        linker_ld = root / f"kernel/ABANTO-KERNEL/arch/{arch_name}/linker.ld"
+        out_dir = boot_root / arch_name
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ring3_extra = ["-C", "code-model=small"] if arch_name == "x86_64" else []
+
+        # 0. Verify abanto-kernel library compiles with zero warnings (-D warnings).
+        klib_err = _run_checked_step(
+            [
+                "cargo",
+                "rustc",
+                "--manifest-path",
+                str(root / "Cargo.toml"),
+                "-Z",
+                "json-target-spec",
+                "-Z",
+                "build-std=core,compiler_builtins",
+                "-Z",
+                "build-std-features=compiler-builtins-mem",
+                "--release",
+                "-p",
+                "abanto-kernel",
+                "--lib",
+                "--target",
+                str(target_path),
+                "--",
+                "-D",
+                "warnings",
+            ],
+            root,
+            f"abanto-kernel --lib ({arch_name}, -D warnings)",
+        )
+        if klib_err:
+            issues.append(klib_err)
+
+        # 1. Link bootable Ring-0 abanto-kernel.akb ELF.
+        akb_err = _run_checked_step(
+            [
+                "cargo",
+                "rustc",
+                "--manifest-path",
+                str(root / "Cargo.toml"),
+                "-Z",
+                "json-target-spec",
+                "-Z",
+                "build-std=core,compiler_builtins",
+                "-Z",
+                "build-std-features=compiler-builtins-mem",
+                "--release",
+                "-p",
+                "abanto-kernel",
+                "--bin",
+                "abanto-kernel-akb",
+                "--features",
+                "bare-metal-bin",
+                "--target",
+                str(target_path),
+                "--",
+                "-D",
+                "warnings",
+                "-C",
+                f"link-arg=-T{linker_ld}",
+            ],
+            root,
+            f"link abanto-kernel.akb ({arch_name})",
+        )
+        if akb_err:
+            issues.append(akb_err)
+        else:
+            src_akb = root / "target" / target_triple / "release" / "abanto-kernel-akb"
+            shutil.copy2(src_akb, out_dir / "abanto-kernel.akb")
+
+        # 2. Link Ring-3 abanto-os.aos ELF.
+        aos_err = _run_checked_step(
+            [
+                "cargo",
+                "rustc",
+                "--manifest-path",
+                str(root / "Cargo.toml"),
+                "-Z",
+                "json-target-spec",
+                "-Z",
+                "build-std=core,compiler_builtins",
+                "-Z",
+                "build-std-features=compiler-builtins-mem",
+                "--release",
+                "-p",
+                "abanto-os",
+                "--bin",
+                "abanto-os-aos",
+                "--features",
+                "bare-metal-bin",
+                "--target",
+                str(target_path),
+                "--",
+                "-D",
+                "warnings",
+                *ring3_extra,
+            ],
+            root,
+            f"link abanto-os.aos ({arch_name})",
+        )
+        if aos_err:
+            issues.append(aos_err)
+        else:
+            src_aos = root / "target" / target_triple / "release" / "abanto-os-aos"
+            shutil.copy2(src_aos, out_dir / "abanto-os.aos")
+
+        # 3. Link Mode 4 Direct Kernel Ring-3 asutra-gui.aui ELF (zero ABANTO-OS).
+        aui_err = _run_checked_step(
+            [
+                "cargo",
+                "rustc",
+                "--manifest-path",
+                str(root / "Cargo.toml"),
+                "-Z",
+                "json-target-spec",
+                "-Z",
+                "build-std=core,compiler_builtins",
+                "-Z",
+                "build-std-features=compiler-builtins-mem",
+                "--release",
+                "-p",
+                "asutra-gui",
+                "--bin",
+                "asutra-gui-aui",
+                "--no-default-features",
+                "--features",
+                "backend-direct-kernel,bare-metal-bin",
+                "--target",
+                str(target_path),
+                "--",
+                "-D",
+                "warnings",
+                *ring3_extra,
+            ],
+            root,
+            f"link asutra-gui.aui ({arch_name})",
+        )
+        if aui_err:
+            issues.append(aui_err)
+        else:
+            src_aui = root / "target" / target_triple / "release" / "asutra-gui-aui"
+            shutil.copy2(src_aui, out_dir / "asutra-gui.aui")
+
+        # 4. Link Ring-3 sandboxed hello-world.aep ELF from ABANTO-DEV-SDK.
+        if sdk_root.is_dir():
+            aep_err = _run_checked_step(
+                [
+                    "cargo",
+                    "rustc",
+                    "--manifest-path",
+                    str(sdk_root / "Cargo.toml"),
+                    "-Z",
+                    "json-target-spec",
+                    "-Z",
+                    "build-std=core,compiler_builtins",
+                    "-Z",
+                    "build-std-features=compiler-builtins-mem",
+                    "--release",
+                    "-p",
+                    "example-hello-world",
+                    "--bin",
+                    "hello-world-aep",
+                    "--features",
+                    "bare-metal-bin",
+                    "--target",
+                    str(target_path),
+                    "--",
+                    "-D",
+                    "warnings",
+                    *ring3_extra,
+                ],
+                sdk_root,
+                f"link hello-world.aep ({arch_name})",
+            )
+            if aep_err:
+                issues.append(aep_err)
+            else:
+                src_aep = sdk_root / "target" / target_triple / "release" / "hello-world-aep"
+                shutil.copy2(src_aep, out_dir / "hello-world.aep")
+        else:
+            issues.append(f"ABANTO-DEV-SDK missing for hello-world.aep ({arch_name})")
+
+    return (len(issues) == 0, issues)
+
+
+def find_opensbi_bios() -> str:
+    candidates = [
+        Path("/usr/lib/riscv64-linux-gnu/opensbi/generic/fw_dynamic.bin"),
+        Path("/usr/share/opensbi/lp64/generic/firmware/fw_dynamic.bin"),
+        Path("/usr/share/qemu/opensbi-riscv64-generic-fw_dynamic.bin"),
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    return "default"
+
+
+def run_qemu_checks(root: Path = ROOT) -> tuple[bool, str]:
+    qemu_bins = {
+        "x86_64": shutil.which("qemu-system-x86_64"),
+        "aarch64": shutil.which("qemu-system-aarch64"),
+        "riscv64": shutil.which("qemu-system-riscv64"),
+    }
+    missing_qemu = [arch for arch, p in qemu_bins.items() if not p]
+    if missing_qemu:
+        return (
+            False,
+            f"Missing QEMU emulator(s) in PATH: {', '.join(missing_qemu)} (install qemu-system-x86, qemu-system-arm, qemu-system-misc, opensbi)",
+        )
+
+    built_ok, build_issues = build_bootable_binaries(root)
+    if not built_ok:
+        return False, "Bootable ELF link failed: " + "; ".join(build_issues)
+
+    boot_root = root / "target" / "abanto-boot"
+    serial_dir = boot_root / "serial"
+    serial_dir.mkdir(parents=True, exist_ok=True)
+    opensbi_bios = find_opensbi_bios()
+
+    qemu_runs: list[tuple[str, list[str], tuple[int, ...]]] = [
+        (
+            "x86_64",
+            [
+                qemu_bins["x86_64"] or "qemu-system-x86_64",
+                "-machine",
+                "pc",
+                "-m",
+                "256M",
+                "-nographic",
+                "-serial",
+                "stdio",
+                "-monitor",
+                "none",
+                "-no-reboot",
+                "-device",
+                "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                "-kernel",
+                str(boot_root / "x86_64" / "abanto-kernel.akb"),
+                "-device",
+                f"loader,file={boot_root / 'x86_64' / 'abanto-os.aos'},addr=0x02000000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'x86_64' / 'asutra-gui.aui'},addr=0x02400000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'x86_64' / 'hello-world.aep'},addr=0x02800000,force-raw=on",
+            ],
+            (0, 1),
+        ),
+        (
+            "aarch64",
+            [
+                qemu_bins["aarch64"] or "qemu-system-aarch64",
+                "-machine",
+                "virt",
+                "-cpu",
+                "cortex-a57",
+                "-m",
+                "256M",
+                "-nographic",
+                "-monitor",
+                "none",
+                "-no-reboot",
+                "-kernel",
+                str(boot_root / "aarch64" / "abanto-kernel.akb"),
+                "-device",
+                f"loader,file={boot_root / 'aarch64' / 'abanto-os.aos'},addr=0x42000000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'aarch64' / 'asutra-gui.aui'},addr=0x42400000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'aarch64' / 'hello-world.aep'},addr=0x42800000,force-raw=on",
+            ],
+            (0,),
+        ),
+        (
+            "riscv64",
+            [
+                qemu_bins["riscv64"] or "qemu-system-riscv64",
+                "-machine",
+                "virt",
+                "-m",
+                "256M",
+                "-nographic",
+                "-monitor",
+                "none",
+                "-no-reboot",
+                "-bios",
+                opensbi_bios,
+                "-kernel",
+                str(boot_root / "riscv64" / "abanto-kernel.akb"),
+                "-device",
+                f"loader,file={boot_root / 'riscv64' / 'abanto-os.aos'},addr=0x82000000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'riscv64' / 'asutra-gui.aui'},addr=0x82400000,force-raw=on",
+                "-device",
+                f"loader,file={boot_root / 'riscv64' / 'hello-world.aep'},addr=0x82800000,force-raw=on",
+            ],
+            (0,),
+        ),
+    ]
+
+    failures: list[str] = []
+    for arch_name, cmd, ok_codes in qemu_runs:
+        log_path = serial_dir / f"{arch_name}.log"
+        try:
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=30)
+            combined = (proc.stdout or "") + ("\n[stderr]\n" + proc.stderr if proc.stderr else "")
+            log_path.write_text(combined, encoding="utf-8")
+            required_markers = [
+                f"[ABANTO-KERNEL] bring-up arch={arch_name}",
+                f"[ABANTO-4WAY-ISOLATION] ok arch={arch_name}",
+                "[ABANTO-MODE4-DIRECT] ok os_loaded=false gui=asutra-gui.aui aep=hello-world.aep zero_copy=FLAG_BORROWED",
+                "[ABANTO-QEMU-PASS]",
+            ]
+            missing = [m for m in required_markers if m not in combined]
+            if proc.returncode not in ok_codes or missing:
+                failures.append(
+                    f"{arch_name} (rc={proc.returncode}, missing={missing})"
+                )
+                print(f"\n--- [QEMU FAIL SERIAL] {arch_name} ({log_path}) ---", file=sys.stderr)
+                for line in combined.splitlines()[-40:]:
+                    print(line, file=sys.stderr)
+            else:
+                print(f"\n=== [QEMU SERIAL PASS] {arch_name} ({log_path}) ===")
+                for line in combined.splitlines():
+                    if "[ABANTO-" in line:
+                        print(f"  {line}")
+        except subprocess.TimeoutExpired as exc:
+            out_txt = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            err_txt = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            combined = out_txt + "\n" + err_txt
+            log_path.write_text(combined, encoding="utf-8")
+            failures.append(f"{arch_name} timed out after 30s")
+            print(f"\n--- [QEMU TIMEOUT SERIAL] {arch_name} ---", file=sys.stderr)
+            for line in combined.splitlines()[-40:]:
+                print(line, file=sys.stderr)
+
+    if failures:
+        return False, "QEMU verification failed: " + "; ".join(failures)
+    return (
+        True,
+        "x86_64 (PVH), AArch64 (cortex-a57), and RISC-V 64 (OpenSBI) linked 12 ELFs (0 warnings) & booted live with 4-Way Isolation + OS-free Mode 4 (.aui + .aep) verified",
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--run-cargo", action="store_true")
+    parser.add_argument("--run-qemu", action="store_true")
     args = parser.parse_args()
 
     checks: list[dict[str, str]] = []
@@ -1138,13 +1514,32 @@ def main() -> int:
             )
         )
 
-    checks.append(
-        make_check(
-            "Live Hardware / QEMU Boot",
-            "NOT RUN",
-            "No bootable binary linked yet; hardware entry assembly, MMU/GIC/PLIC writes, and QEMU run pending.",
+    if args.run_qemu:
+        if not cargo:
+            checks.append(
+                make_check(
+                    "Live Hardware / QEMU Boot",
+                    "FAIL",
+                    "--run-qemu requested but cargo/rustc not found in PATH.",
+                )
+            )
+        else:
+            qemu_ok, qemu_detail = run_qemu_checks(ROOT)
+            checks.append(
+                make_check(
+                    "Live Hardware / QEMU Boot",
+                    "PASS" if qemu_ok else "FAIL",
+                    qemu_detail,
+                )
+            )
+    else:
+        checks.append(
+            make_check(
+                "Live Hardware / QEMU Boot",
+                "NOT RUN",
+                "Static audit mode — re-run with --run-qemu to link 3-arch ELFs and boot live QEMU VMs.",
+            )
         )
-    )
 
     overall = "FAIL" if any(c["status"] == "FAIL" for c in checks) else "PASS"
     payload = {

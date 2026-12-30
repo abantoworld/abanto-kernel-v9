@@ -161,11 +161,7 @@ pub const fn verify_three_binary_launch(
 #[cfg(target_os = "none")]
 #[no_mangle]
 pub extern "C" fn abanto_kernel_rust_entry(primary_arg: u64, secondary_arg: u64) -> ! {
-    // Keep both handoff registers visibly consumed without referencing OS/GUI state.
-    let _handoff_tag = primary_arg ^ secondary_arg;
-    loop {
-        core::hint::spin_loop();
-    }
+    crate::hal::baremetal::run_baremetal_bringup(primary_arg, secondary_arg)
 }
 
 #[cfg(test)]

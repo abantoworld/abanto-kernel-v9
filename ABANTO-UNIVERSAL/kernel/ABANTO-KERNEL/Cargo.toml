@@ -11,6 +11,14 @@ description = "ABANTO-KERNEL independent #![no_std] micro/hybrid kernel skeleton
 name = "abanto_kernel"
 path = "src/lib.rs"
 
+[features]
+bare-metal-bin = []
+
+[[bin]]
+name = "abanto-kernel-akb"
+path = "src/bin/abanto_kernel.rs"
+required-features = ["bare-metal-bin"]
+
 [dependencies]
 # Strict independence: kernel depends ONLY on its own ABI, IPC, and driver API contracts.
 # NEVER add abanto-os-api, abanto-gui-api, CLI, or application crates here.

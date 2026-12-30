@@ -7,6 +7,14 @@ license.workspace = true
 authors.workspace = true
 description = "Reference #![no_std] Hello World console application using abanto-app-sdk"
 
+[features]
+bare-metal-bin = []
+
+[[bin]]
+name = "hello-world-aep"
+path = "src/bin/hello_world.rs"
+required-features = ["bare-metal-bin"]
+
 [dependencies]
 abanto-core-sdk = { path = "../../sdk/abanto-core-sdk" }
 abanto-app-sdk = { path = "../../sdk/abanto-app-sdk" }

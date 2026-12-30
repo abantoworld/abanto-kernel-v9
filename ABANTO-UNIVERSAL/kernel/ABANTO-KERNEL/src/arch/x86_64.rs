@@ -268,10 +268,10 @@ pub const fn x86_encode_icr_sipi(trampoline_phys: u64) -> Result<u32, AbantoKern
     Ok(0x0000_4600 | vector)
 }
 
-/// Canonical `x86_64` bare-metal `_start` bootstrap trampoline via `core::arch::global_asm!`.
-///
-/// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
-/// executes cleanly without attempting privileged instructions on the host OS.
+// Canonical `x86_64` bare-metal `_start` bootstrap trampoline via `core::arch::global_asm!`.
+//
+// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
+// executes cleanly without attempting privileged instructions on the host OS.
 #[cfg(all(target_os = "none", target_arch = "x86_64"))]
 core::arch::global_asm!(
     ".section .text.boot, \"ax\"",

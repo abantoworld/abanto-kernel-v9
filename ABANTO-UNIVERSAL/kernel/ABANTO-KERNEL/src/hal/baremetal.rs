@@ -1,0 +1,719 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+// Project: ABANTO-KERNEL (AK) V9.0
+// Crate: abanto-kernel (Hardware HAL — Freestanding Serial, ELF Slot Probe & QEMU Poweroff)
+// Environment: #![no_std], zero alloc
+
+//! Freestanding hardware bring-up routines for real / QEMU execution across
+//! `x86_64`, `AArch64`, and `RISC-V 64`.
+//!
+//! Host `cargo test` executes the pure slice parser [`scan_loaded_elf_envelope`]
+//! while privileged I/O (`COM1`, `PL011`, `NS16550A`, `PSCI`, `OpenSBI SRST`,
+//! physical guest-RAM slot inspection) is gated strictly to `#[cfg(target_os = "none")]`.
+
+use abanto_kernel_abi::{
+    AbantoArtifact8Kind, AbantoEnvelope8, Aep8SandboxManifest, AEP8_SANDBOX_SIZE_BYTES,
+    ENVELOPE8_FORMAT_VERSION, ENVELOPE8_SIZE_BYTES,
+};
+
+/// ELF64 header byte size.
+const ELF64_HEADER_BYTES: usize = 64;
+
+/// Maximum guest RAM span scanned per `-device loader` binary slot (256 KiB).
+pub const MAX_LOADED_SLOT_SCAN_BYTES: usize = 256 * 1024;
+
+/// Decoded ELF64 + 32-byte [`AbantoEnvelope8`] payload discovered inside a byte window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoadedElfEnvelope {
+    /// Decoded 32-byte envelope header.
+    pub envelope: AbantoEnvelope8,
+    /// Exact little-endian wire bytes of the discovered [`AbantoEnvelope8`].
+    pub envelope_bytes: [u8; ENVELOPE8_SIZE_BYTES],
+    /// Byte offset inside the scanned image buffer where the envelope was found.
+    pub envelope_offset: usize,
+    /// Optional 32-byte [`Aep8SandboxManifest`] stored directly after an `AEP8` envelope.
+    pub aep8_manifest: Option<Aep8SandboxManifest>,
+}
+
+/// Validates an ELF64 little-endian header matching `expected_machine` and locates
+/// its embedded 32-byte [`AbantoEnvelope8`] matching `expected_kind`.
+pub fn scan_loaded_elf_envelope(
+    image: &[u8],
+    expected_machine: u16,
+    expected_kind: AbantoArtifact8Kind,
+) -> Option<LoadedElfEnvelope> {
+    if image.len() < ELF64_HEADER_BYTES + ENVELOPE8_SIZE_BYTES {
+        return None;
+    }
+    if image[0] != 0x7F || image[1] != b'E' || image[2] != b'L' || image[3] != b'F' {
+        return None;
+    }
+    if image[4] != 2 || image[5] != 1 {
+        return None;
+    }
+    let e_machine = u16::from_le_bytes([image[18], image[19]]);
+    if e_machine != expected_machine {
+        return None;
+    }
+
+    let magic = expected_kind.magic();
+    let ver_le = ENVELOPE8_FORMAT_VERSION.to_le_bytes();
+    let scan_end = image.len() - ENVELOPE8_SIZE_BYTES;
+    let mut off = 64usize;
+    while off <= scan_end {
+        if image[off] == magic[0]
+            && image[off + 1] == magic[1]
+            && image[off + 2] == magic[2]
+            && image[off + 3] == magic[3]
+            && image[off + 4] == ver_le[0]
+            && image[off + 5] == ver_le[1]
+        {
+            let mut raw = [0u8; ENVELOPE8_SIZE_BYTES];
+            let mut idx = 0usize;
+            while idx < ENVELOPE8_SIZE_BYTES {
+                raw[idx] = image[off + idx];
+                idx += 1;
+            }
+            let env = AbantoEnvelope8::from_le_bytes(raw);
+            let min_img = (env.seal_offset as u64).saturating_add(env.seal_bytes as u64);
+            if env.validate(min_img).ok() == Some(expected_kind) {
+                let aep8_manifest = if matches!(expected_kind, AbantoArtifact8Kind::PackageAep8)
+                    && off + ENVELOPE8_SIZE_BYTES + AEP8_SANDBOX_SIZE_BYTES <= image.len()
+                {
+                    let mut mraw = [0u8; AEP8_SANDBOX_SIZE_BYTES];
+                    let mut midx = 0usize;
+                    while midx < AEP8_SANDBOX_SIZE_BYTES {
+                        mraw[midx] = image[off + ENVELOPE8_SIZE_BYTES + midx];
+                        midx += 1;
+                    }
+                    let manifest = Aep8SandboxManifest::from_le_bytes(mraw);
+                    if manifest.validate().is_ok() {
+                        Some(manifest)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    None
+                };
+
+                return Some(LoadedElfEnvelope {
+                    envelope: env,
+                    envelope_bytes: raw,
+                    envelope_offset: off,
+                    aep8_manifest,
+                });
+            }
+        }
+        off += 8;
+    }
+    None
+}
+
+#[cfg(target_os = "none")]
+mod hw {
+    use core::arch::asm;
+
+    use abanto_ipc_protocol::{ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE};
+    use abanto_kernel_abi::{
+        AbantoArtifact8Kind, AbantoBootMode, AbantoCapRights, AbantoEnvelope8,
+        ABANTO_KERNEL_ABI_MINOR, ENV8_FLAG_DIRECT_KERNEL, ENV8_FLAG_HEADLESS_OK,
+        ENV8_FLAG_ISOLATED_PIE,
+    };
+    #[cfg(target_arch = "aarch64")]
+    use abanto_kernel_abi::ENV8_ARCH_AARCH64;
+    #[cfg(target_arch = "riscv64")]
+    use abanto_kernel_abi::ENV8_ARCH_RISCV64;
+    #[cfg(target_arch = "x86_64")]
+    use abanto_kernel_abi::ENV8_ARCH_X86_64;
+
+    use crate::arch::ACTIVE_ARCH;
+    use crate::boot::verify_three_binary_launch;
+    use crate::hal::baremetal::{
+        scan_loaded_elf_envelope, LoadedElfEnvelope, MAX_LOADED_SLOT_SCAN_BYTES,
+    };
+    use crate::hal::PageGranule;
+    use crate::kernel_core::domain::DomainId;
+    use crate::kernel_core::ipc::empty_envelope;
+    use crate::kernel_core::isolation_runtime::IsolationRuntime;
+
+    struct ArchHardwareSlots {
+        elf_machine: u16,
+        arch_mask: u16,
+        root_tag: &'static str,
+        kernel_root_phys: u64,
+        aos_slot_phys: u64,
+        aui_slot_phys: u64,
+        aep_slot_phys: u64,
+        root_os_phys: u64,
+        root_gui_phys: u64,
+        root_app_phys: u64,
+        mmio_gpu_phys: u64,
+        mmio_input_phys: u64,
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
+        elf_machine: 0x003E,
+        arch_mask: ENV8_ARCH_X86_64,
+        root_tag: "CR3",
+        kernel_root_phys: 0x0010_2000,
+        aos_slot_phys: 0x0200_0000,
+        aui_slot_phys: 0x0240_0000,
+        aep_slot_phys: 0x0280_0000,
+        root_os_phys: 0x0060_0000,
+        root_gui_phys: 0x0070_0000,
+        root_app_phys: 0x0080_0000,
+        mmio_gpu_phys: 0xFE00_0000,
+        mmio_input_phys: 0xFE01_0000,
+    };
+
+    #[cfg(target_arch = "aarch64")]
+    const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
+        elf_machine: 0x00B7,
+        arch_mask: ENV8_ARCH_AARCH64,
+        root_tag: "TTBR0",
+        kernel_root_phys: 0x4008_1000,
+        aos_slot_phys: 0x4200_0000,
+        aui_slot_phys: 0x4240_0000,
+        aep_slot_phys: 0x4280_0000,
+        root_os_phys: 0x4060_0000,
+        root_gui_phys: 0x4070_0000,
+        root_app_phys: 0x4080_0000,
+        mmio_gpu_phys: 0x0A00_0000,
+        mmio_input_phys: 0x0A00_1000,
+    };
+
+    #[cfg(target_arch = "riscv64")]
+    const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
+        elf_machine: 0x00F3,
+        arch_mask: ENV8_ARCH_RISCV64,
+        root_tag: "satp",
+        kernel_root_phys: 0x8020_1000,
+        aos_slot_phys: 0x8200_0000,
+        aui_slot_phys: 0x8240_0000,
+        aep_slot_phys: 0x8280_0000,
+        root_os_phys: 0x8060_0000,
+        root_gui_phys: 0x8070_0000,
+        root_app_phys: 0x8080_0000,
+        mmio_gpu_phys: 0x1000_1000,
+        mmio_input_phys: 0x1000_2000,
+    };
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn port_in_u8(port: u16) -> u8 {
+        let val: u8;
+        // SAFETY: Ring-0 early boot UART status poll on COM1 I/O port.
+        unsafe {
+            asm!("in al, dx", in("dx") port, out("al") val, options(nomem, nostack, preserves_flags));
+        }
+        val
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn port_out_u8(port: u16, val: u8) {
+        // SAFETY: Ring-0 early boot write to COM1 UART or QEMU debug-exit port.
+        unsafe {
+            asm!("out dx, al", in("dx") port, in("al") val, options(nomem, nostack, preserves_flags));
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn port_out_u16(port: u16, val: u16) {
+        // SAFETY: Ring-0 ACPI PM shutdown write to QEMU i440FX/Q35 port.
+        unsafe {
+            asm!("out dx, ax", in("dx") port, in("ax") val, options(nomem, nostack, preserves_flags));
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn uart_init() {
+        port_out_u8(0x3F8 + 1, 0x00);
+        port_out_u8(0x3F8 + 3, 0x80);
+        port_out_u8(0x3F8, 0x01);
+        port_out_u8(0x3F8 + 1, 0x00);
+        port_out_u8(0x3F8 + 3, 0x03);
+        port_out_u8(0x3F8 + 2, 0xC7);
+        port_out_u8(0x3F8 + 4, 0x0B);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn uart_write_byte(byte: u8) {
+        let mut spins = 0u32;
+        while (port_in_u8(0x3FD) & 0x20) == 0 && spins < 100_000 {
+            spins += 1;
+        }
+        port_out_u8(0x3F8, byte);
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    fn uart_init() {}
+
+    #[cfg(target_arch = "aarch64")]
+    fn uart_write_byte(byte: u8) {
+        const PL011_DR: *mut u32 = 0x0900_0000usize as *mut u32;
+        const PL011_FR: *const u32 = 0x0900_0018usize as *const u32;
+        let mut spins = 0u32;
+        loop {
+            // SAFETY: Identity-mapped QEMU virt PL011 Flag Register (Device-nGnRE).
+            let fr = unsafe { core::ptr::read_volatile(PL011_FR) };
+            if (fr & (1 << 5)) == 0 || spins >= 100_000 {
+                break;
+            }
+            spins += 1;
+        }
+        // SAFETY: Identity-mapped QEMU virt PL011 Data Register.
+        unsafe {
+            core::ptr::write_volatile(PL011_DR, byte as u32);
+        }
+    }
+
+    #[cfg(target_arch = "riscv64")]
+    fn uart_init() {}
+
+    #[cfg(target_arch = "riscv64")]
+    fn uart_write_byte(byte: u8) {
+        const UART_THR: *mut u8 = 0x1000_0000usize as *mut u8;
+        const UART_LSR: *const u8 = 0x1000_0005usize as *const u8;
+        let mut spins = 0u32;
+        loop {
+            // SAFETY: Sv39 identity-mapped QEMU virt NS16550A Line Status Register.
+            let lsr = unsafe { core::ptr::read_volatile(UART_LSR) };
+            if (lsr & 0x20) != 0 || spins >= 100_000 {
+                break;
+            }
+            spins += 1;
+        }
+        // SAFETY: Sv39 identity-mapped QEMU virt NS16550A Transmitter Holding Register.
+        unsafe {
+            core::ptr::write_volatile(UART_THR, byte);
+        }
+    }
+
+    fn uart_write_str(s: &str) {
+        for &b in s.as_bytes() {
+            if b == b'\n' {
+                uart_write_byte(b'\r');
+            }
+            uart_write_byte(b);
+        }
+    }
+
+    fn uart_write_u64_dec(mut n: u64) {
+        let mut buf = [0u8; 20];
+        if n == 0 {
+            uart_write_byte(b'0');
+            return;
+        }
+        let mut idx = 0usize;
+        while n > 0 {
+            buf[idx] = b'0' + (n % 10) as u8;
+            n /= 10;
+            idx += 1;
+        }
+        while idx > 0 {
+            idx -= 1;
+            uart_write_byte(buf[idx]);
+        }
+    }
+
+    fn uart_write_u64_hex(n: u64) {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        uart_write_str("0x");
+        let mut started = false;
+        let mut shift = 60i32;
+        while shift >= 0 {
+            let nibble = ((n >> shift) & 0xF) as usize;
+            if nibble != 0 || started || shift == 0 {
+                started = true;
+                uart_write_byte(HEX[nibble]);
+            }
+            shift -= 4;
+        }
+    }
+
+    fn probe_guest_slot(
+        slot_phys: u64,
+        expected_machine: u16,
+        expected_kind: AbantoArtifact8Kind,
+    ) -> Option<LoadedElfEnvelope> {
+        let ptr = slot_phys as usize as *const u8;
+        // SAFETY: Identity-mapped guest RAM slot populated before boot by QEMU `-device loader`.
+        let slice = unsafe { core::slice::from_raw_parts(ptr, MAX_LOADED_SLOT_SCAN_BYTES) };
+        scan_loaded_elf_envelope(slice, expected_machine, expected_kind)
+    }
+
+    fn build_128b_image(env_bytes: [u8; 32]) -> [u8; 128] {
+        let mut img = [0u8; 128];
+        let mut i = 0usize;
+        while i < 32 {
+            img[i] = env_bytes[i];
+            i += 1;
+        }
+        img
+    }
+
+    fn make_adm8_image(arch_mask: u16) -> [u8; 128] {
+        let env = AbantoEnvelope8::new(
+            AbantoArtifact8Kind::DriverAdm8,
+            arch_mask,
+            ENV8_FLAG_ISOLATED_PIE,
+            ABANTO_KERNEL_ABI_MINOR,
+            64,
+            96,
+            32,
+        );
+        build_128b_image(env.to_le_bytes())
+    }
+
+    fn arch_power_off() -> ! {
+        #[cfg(target_arch = "x86_64")]
+        {
+            port_out_u16(0x604, 0x2000);
+            port_out_u16(0xB004, 0x2000);
+            port_out_u8(0xF4, 0x00);
+            loop {
+                // SAFETY: Fallback halt after ACPI/debug-exit shutdown request.
+                unsafe {
+                    asm!("cli; hlt", options(nomem, nostack));
+                }
+            }
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: PSCI SYSTEM_OFF (0x8400_0008) over EL1 HVC conduit on QEMU virt.
+            unsafe {
+                asm!("hvc #0", in("w0") 0x8400_0008u32, options(nomem, nostack));
+            }
+            loop {
+                // SAFETY: Low-power wait fallback after PSCI power-off.
+                unsafe {
+                    asm!("wfe", options(nomem, nostack));
+                }
+            }
+        }
+        #[cfg(target_arch = "riscv64")]
+        {
+            // SAFETY: OpenSBI SRST system reset extension (eid=0x53525354, fid=0, type=SHUTDOWN).
+            unsafe {
+                asm!(
+                    "ecall",
+                    in("a7") 0x5352_5354usize,
+                    in("a6") 0usize,
+                    in("a0") 0usize,
+                    in("a1") 0usize,
+                    options(nomem, nostack),
+                );
+                asm!(
+                    "ecall",
+                    in("a7") 8usize,
+                    in("a6") 0usize,
+                    options(nomem, nostack),
+                );
+            }
+            loop {
+                // SAFETY: Wait-for-interrupt fallback after SBI shutdown request.
+                unsafe {
+                    asm!("wfi", options(nomem, nostack));
+                }
+            }
+        }
+    }
+
+    pub(crate) fn run(primary_arg: u64, secondary_arg: u64) -> ! {
+        uart_init();
+        uart_write_str("[ABANTO-KERNEL] bring-up arch=");
+        uart_write_str(ACTIVE_ARCH.name);
+        uart_write_str(" mmu=higher-half root=");
+        uart_write_str(HW_SLOTS.root_tag);
+        uart_write_str(" heap=none arg0=");
+        uart_write_u64_hex(primary_arg);
+        uart_write_str(" arg1=");
+        uart_write_u64_hex(secondary_arg);
+        uart_write_str("\n");
+
+        let aos = match probe_guest_slot(
+            HW_SLOTS.aos_slot_phys,
+            HW_SLOTS.elf_machine,
+            AbantoArtifact8Kind::OsAos8,
+        ) {
+            Some(found) => found,
+            None => {
+                uart_write_str("[ABANTO-QEMU-FAIL] missing or invalid abanto-os.aos ELF\n");
+                arch_power_off();
+            }
+        };
+
+        let aui = match probe_guest_slot(
+            HW_SLOTS.aui_slot_phys,
+            HW_SLOTS.elf_machine,
+            AbantoArtifact8Kind::GuiAui8,
+        ) {
+            Some(found) => found,
+            None => {
+                uart_write_str("[ABANTO-QEMU-FAIL] missing or invalid asutra-gui.aui ELF\n");
+                arch_power_off();
+            }
+        };
+
+        let aep = match probe_guest_slot(
+            HW_SLOTS.aep_slot_phys,
+            HW_SLOTS.elf_machine,
+            AbantoArtifact8Kind::PackageAep8,
+        ) {
+            Some(found) => found,
+            None => {
+                uart_write_str("[ABANTO-QEMU-FAIL] missing or invalid hello-world.aep ELF\n");
+                arch_power_off();
+            }
+        };
+
+        let Some(aep_manifest) = aep.aep8_manifest else {
+            uart_write_str("[ABANTO-QEMU-FAIL] missing 32-byte Aep8SandboxManifest in .aep\n");
+            arch_power_off();
+        };
+
+        let akb_env = AbantoEnvelope8::new(
+            AbantoArtifact8Kind::KernelAkb8,
+            HW_SLOTS.arch_mask,
+            ENV8_FLAG_HEADLESS_OK,
+            ABANTO_KERNEL_ABI_MINOR,
+            64,
+            96,
+            32,
+        );
+
+        let aos_img = build_128b_image(aos.envelope_bytes);
+        let aui_img = build_128b_image(aui.envelope_bytes);
+        let aep_img = build_128b_image(aep.envelope_bytes);
+        let gpu_adm = make_adm8_image(HW_SLOTS.arch_mask);
+        let input_adm = make_adm8_image(HW_SLOTS.arch_mask);
+
+        // Verify strict Mode 4 gate rejects abanto-os.aos and accepts standalone asutra-gui.aui.
+        if verify_three_binary_launch(
+            AbantoBootMode::DirectGuiMode,
+            &akb_env,
+            128,
+            Some((&aos.envelope, 128)),
+            Some((&aui.envelope, 128)),
+        )
+        .is_ok()
+        {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 must reject abanto-os.aos\n");
+            arch_power_off();
+        }
+        let Ok(m4_plan) = verify_three_binary_launch(
+            AbantoBootMode::DirectGuiMode,
+            &akb_env,
+            128,
+            None,
+            Some((&aui.envelope, 128)),
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 direct kernel plan failed\n");
+            arch_power_off();
+        };
+        if !m4_plan.direct_kernel_gui || m4_plan.spawn_os_aos8 {
+            uart_write_str("[ABANTO-QEMU-FAIL] invalid Mode 4 plan flags\n");
+            arch_power_off();
+        }
+
+        // Phase A: Live 4-Way Isolation across Kernel (Ring-0), OS, GUI, and AEP8 App.
+        let mut rt_4way =
+            IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys);
+        let Ok(os_dom) = rt_4way.spawn_isolated_abanto_bin(
+            DomainId::KERNEL,
+            &aos_img,
+            HW_SLOTS.root_os_phys,
+            0x0040_0000,
+            HW_SLOTS.aos_slot_phys,
+            0x0041_0000,
+            HW_SLOTS.aos_slot_phys + 0x1000,
+            AbantoCapRights(AbantoCapRights::READ.0 | AbantoCapRights::IPC_SEND.0),
+            None,
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] spawn abanto-os.aos failed\n");
+            arch_power_off();
+        };
+        let Ok(gui_dom) = rt_4way.spawn_isolated_abanto_bin(
+            DomainId::KERNEL,
+            &aui_img,
+            HW_SLOTS.root_gui_phys,
+            0x0080_0000,
+            HW_SLOTS.aui_slot_phys,
+            0x0081_0000,
+            HW_SLOTS.aui_slot_phys + 0x1000,
+            AbantoCapRights(
+                AbantoCapRights::READ.0
+                    | AbantoCapRights::WRITE.0
+                    | AbantoCapRights::EXECUTE.0
+                    | AbantoCapRights::IPC_SEND.0
+                    | AbantoCapRights::IPC_RECV.0
+                    | AbantoCapRights::DISPLAY_OWN.0
+                    | AbantoCapRights::INPUT_OWN.0,
+            ),
+            None,
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] spawn asutra-gui.aui failed\n");
+            arch_power_off();
+        };
+        let Ok(app_dom) = rt_4way.spawn_sandboxed_aep8(
+            DomainId::KERNEL,
+            &aep_img,
+            &aep_manifest,
+            HW_SLOTS.root_app_phys,
+            0x00C0_0000,
+            HW_SLOTS.aep_slot_phys,
+            0x00C1_0000,
+            HW_SLOTS.aep_slot_phys + 0x1000,
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] spawn hello-world.aep failed\n");
+            arch_power_off();
+        };
+
+        if !rt_4way.address_spaces.is_isolated(os_dom.domain_id, gui_dom.domain_id)
+            || !rt_4way.address_spaces.is_isolated(gui_dom.domain_id, app_dom.domain_id)
+            || !rt_4way.address_spaces.is_isolated(os_dom.domain_id, app_dom.domain_id)
+        {
+            uart_write_str("[ABANTO-QEMU-FAIL] 4-way address-space isolation invariant failed\n");
+            arch_power_off();
+        }
+
+        uart_write_str("[ABANTO-4WAY-ISOLATION] ok arch=");
+        uart_write_str(ACTIVE_ARCH.name);
+        uart_write_str(" root_kind=");
+        uart_write_str(HW_SLOTS.root_tag);
+        uart_write_str(" akb=");
+        uart_write_u64_hex(HW_SLOTS.kernel_root_phys);
+        uart_write_str(" aos_asid=");
+        uart_write_u64_dec(os_dom.asid as u64);
+        uart_write_str(" aui_asid=");
+        uart_write_u64_dec(gui_dom.asid as u64);
+        uart_write_str(" aep_asid=");
+        uart_write_u64_dec(app_dom.asid as u64);
+        uart_write_str("\n");
+
+        // Phase B: OS-Free Mode 4 Direct Kernel GUI (asutra-gui.aui + hello-world.aep + zero AOS8).
+        let mut rt_m4 =
+            IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys);
+        let Ok(m4) = rt_m4.boot_mode4_direct_gui_runtime(
+            &gpu_adm,
+            &input_adm,
+            &aui_img,
+            &aep_img,
+            &aep_manifest,
+            HW_SLOTS.mmio_gpu_phys,
+            HW_SLOTS.mmio_input_phys,
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] boot_mode4_direct_gui_runtime failed\n");
+            arch_power_off();
+        };
+
+        let mut msg = empty_envelope();
+        msg.header.sender = m4.live_aep8_app.endpoint;
+        msg.header.receiver = m4.gui_engine.endpoint;
+        msg.header.payload_len = 4;
+        msg.payload[0] = b'A';
+        msg.payload[1] = b'E';
+        msg.payload[2] = b'P';
+        msg.payload[3] = b'8';
+        if rt_m4.ipc.send(msg).is_err() {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 IPC send failed\n");
+            arch_power_off();
+        }
+        let Ok(Some(rx)) = rt_m4.ipc.receive(m4.gui_engine.domain_id, m4.gui_engine.endpoint) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 IPC receive failed\n");
+            arch_power_off();
+        };
+        if &rx.payload[..4] != b"AEP8" || m4.has_os_aos8 {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 payload or OS-free invariant failed\n");
+            arch_power_off();
+        }
+
+        let Ok(gui_bell) = rt_m4
+            .doorbells
+            .register_doorbell(m4.gui_engine.domain_id, m4.gui_engine.endpoint)
+        else {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 doorbell registration failed\n");
+            arch_power_off();
+        };
+        let Ok((grant, kicks)) = rt_m4.grant_borrowed_window_with_doorbell(
+            m4.live_aep8_app.domain_id,
+            m4.gui_engine.domain_id,
+            HW_SLOTS.root_app_phys + 0x0010_0000,
+            8192,
+            ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE,
+            gui_bell,
+        ) else {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 FLAG_BORROWED grant failed\n");
+            arch_power_off();
+        };
+        if !grant.lender_unmapped || !grant.window.is_borrowed() || kicks != 1 {
+            uart_write_str("[ABANTO-QEMU-FAIL] Mode 4 zero-copy grant invariant failed\n");
+            arch_power_off();
+        }
+
+        uart_write_str("[ABANTO-MODE4-DIRECT] ok os_loaded=false gui=asutra-gui.aui aep=hello-world.aep zero_copy=FLAG_BORROWED doorbell_kicks=");
+        uart_write_u64_dec(kicks);
+        uart_write_str("\n");
+        uart_write_str("[ABANTO-QEMU-PASS]\n");
+
+        arch_power_off();
+    }
+}
+
+/// Runs the bare-metal QEMU / hardware bring-up, 4-way isolation, zero-copy grant,
+/// and Mode 4 OS-free proof before cleanly powering off the target machine.
+#[cfg(target_os = "none")]
+pub fn run_baremetal_bringup(primary_arg: u64, secondary_arg: u64) -> ! {
+    hw::run(primary_arg, secondary_arg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use abanto_kernel_abi::{
+        AbantoCapRights, AEP8_FLAG_DIRECT_GUI_OK, AEP8_FLAG_EPHEMERAL, ENV8_ARCH_ALL,
+        ENV8_FLAG_DIRECT_KERNEL, ENV8_FLAG_ISOLATED_PIE,
+    };
+
+    #[test]
+    fn scans_elf64_and_aep8_sandbox_manifest_cleanly() {
+        let mut buf = [0u8; 256];
+        // Minimal ELF64 LE x86_64 header
+        buf[0..4].copy_from_slice(&[0x7F, b'E', b'L', b'F']);
+        buf[4] = 2;
+        buf[5] = 1;
+        buf[18..20].copy_from_slice(&0x003Eu16.to_le_bytes());
+
+        let env = AbantoEnvelope8::new(
+            AbantoArtifact8Kind::PackageAep8,
+            ENV8_ARCH_ALL,
+            ENV8_FLAG_DIRECT_KERNEL | ENV8_FLAG_ISOLATED_PIE,
+            1,
+            64,
+            96,
+            32,
+        );
+        buf[72..104].copy_from_slice(&env.to_le_bytes());
+        let man = Aep8SandboxManifest::new(
+            9,
+            AEP8_FLAG_DIRECT_GUI_OK | AEP8_FLAG_EPHEMERAL,
+            0,
+            AbantoCapRights::READ.0 | AbantoCapRights::IPC_SEND.0,
+            32,
+            1,
+        );
+        buf[104..136].copy_from_slice(&man.to_le_bytes());
+
+        let parsed = scan_loaded_elf_envelope(&buf, 0x003E, AbantoArtifact8Kind::PackageAep8)
+            .expect("valid elf+aep8");
+        assert_eq!(parsed.envelope_offset, 72);
+        assert_eq!(parsed.envelope, env);
+        assert_eq!(parsed.aep8_manifest, Some(man));
+        assert_eq!(
+            scan_loaded_elf_envelope(&buf, 0x00B7, AbantoArtifact8Kind::PackageAep8),
+            None
+        );
+    }
+}

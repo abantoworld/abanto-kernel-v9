@@ -111,6 +111,7 @@ jobs:
           cargo test --workspace --lib || true
 
       - name: Record QEMU/OpenSBI toolchain & collect bare-metal artifacts
+        if: always()
         run: |
           {
             echo "=== Toolchain Versions ==="
@@ -119,11 +120,19 @@ jobs:
             qemu-system-x86_64 --version | head -n 1
             qemu-system-aarch64 --version | head -n 1
             qemu-system-riscv64 --version | head -n 1
-            ls -l /usr/lib/riscv64-linux-gnu/opensbi/generic/fw_dynamic.bin 2>/dev/null || echo "OpenSBI fw_dynamic.bin path varies by distro"
+            ls -l /usr/lib/riscv64-linux-gnu/opensbi/generic/fw_dynamic.bin /usr/share/opensbi/lp64/generic/firmware/fw_dynamic.bin 2>/dev/null || echo "OpenSBI fw_dynamic.bin default path active"
           } | tee ci-artifacts/serial/toolchain-status.log
 
-          if [ -d ABANTO-UNIVERSAL/target ]; then
-            find ABANTO-UNIVERSAL/target -maxdepth 3 -type f \( -name '*.akb' -o -name '*.aos' -o -name '*.aui' -o -name '*.adm' -o -name '*.aep' -o -name 'libabanto_*.rlib' \) -exec cp -f {} ci-artifacts/ \; || true
+          if [ -d ABANTO-UNIVERSAL/target/abanto-boot/serial ]; then
+            cp -f ABANTO-UNIVERSAL/target/abanto-boot/serial/*.log ci-artifacts/serial/ 2>/dev/null || true
+          fi
+          if [ -d ABANTO-UNIVERSAL/target/abanto-boot ]; then
+            for arch in x86_64 aarch64 riscv64; do
+              if [ -d "ABANTO-UNIVERSAL/target/abanto-boot/$arch" ]; then
+                mkdir -p "ci-artifacts/$arch"
+                cp -f "ABANTO-UNIVERSAL/target/abanto-boot/$arch/"* "ci-artifacts/$arch/" 2>/dev/null || true
+              fi
+            done
           fi
 
       - name: Run SDK audit with Cargo verification

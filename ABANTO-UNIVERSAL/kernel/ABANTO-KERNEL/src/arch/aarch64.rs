@@ -275,10 +275,10 @@ impl Arm64PsciCpuOn {
     }
 }
 
-/// Canonical `AArch64` bare-metal `_start` stub with `EL2 -> EL1` drop via `core::arch::global_asm!`.
-///
-/// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
-/// compiles cleanly on every platform.
+// Canonical `AArch64` bare-metal `_start` stub with `EL2 -> EL1` drop via `core::arch::global_asm!`.
+//
+// Active strictly on freestanding `target_os = "none"` builds so host `cargo test`
+// compiles cleanly on every platform.
 #[cfg(all(target_os = "none", target_arch = "aarch64"))]
 core::arch::global_asm!(
     ".section .text.boot, \"ax\"",

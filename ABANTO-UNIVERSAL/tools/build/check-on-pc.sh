@@ -16,9 +16,9 @@ for spec in \
   echo "    [OK] $spec"
 done
 
-echo "==> Running ABANTO-KERNEL v9.0 static & Cargo verification..."
-if ! python3 tools/build/verify-phase1.py --run-cargo; then
-  echo "ERROR: verify-phase1.py --run-cargo failed. Running direct Cargo diagnostics..." >&2
+echo "==> Running ABANTO-KERNEL v9.0 static, Cargo & 3-Arch QEMU verification..."
+if ! python3 tools/build/verify-phase1.py --run-cargo --run-qemu; then
+  echo "ERROR: verify-phase1.py --run-cargo --run-qemu failed. Running direct Cargo diagnostics..." >&2
   echo "--- Direct diagnostic: cargo check-contracts-x86 ---" >&2
   cargo check-contracts-x86 >&2 || true
   echo "--- Direct diagnostic: cargo test --lib ---" >&2
