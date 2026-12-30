@@ -58,10 +58,17 @@ jobs:
             qemu-system-arm \
             qemu-system-misc \
             opensbi
+          if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends qemu-system-riscv || true
+          fi
+          command -v qemu-system-x86_64 qemu-system-aarch64 qemu-system-riscv64
 
       - name: Run evidence-based audits, Cargo tests and live QEMU boot
+        env:
+          REQUIRE_QEMU_BOOT: "true"
         run: |
           python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
+          python3 ABANTO-UNIVERSAL/tools/image-builder/build_universal_image.py --verify-only
           python3 ABANTO-DEV-SDK/tools/verify-sdk.py --run-cargo
 
       - name: Build release host CLI (abanto-dev)
@@ -95,6 +102,6 @@ jobs:
           name: "ABANTO-KERNEL (AK) ${{ steps.meta.outputs.tag }}"
           generate_release_notes: true
           draft: false
-          prerelease: true
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
           files: |
             dist/*
