@@ -45,6 +45,7 @@ version = "9.0.0-phase1"
 dependencies = [
  "auk-gui-api",
  "auk-ipc-protocol",
+ "auk-kernel-abi",
  "auk-os-api",
 ]
 

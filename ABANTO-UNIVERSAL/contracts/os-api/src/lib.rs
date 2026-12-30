@@ -139,3 +139,12 @@ pub struct AukServiceRegistration {
     /// Capability token proving authority to register this role.
     pub authority_cap: AukCapToken,
 }
+
+// Compile-time wire layout assertions.
+const _: [(); 48] = [(); core::mem::size_of::<AukVfsNodeMeta>()];
+const _: [(); 8] = [(); core::mem::align_of::<AukVfsNodeMeta>()];
+const _: [(); 40] = [(); core::mem::size_of::<AukPkgHeader>()];
+const _: [(); 8] = [(); core::mem::align_of::<AukPkgHeader>()];
+const _: [(); 24] = [(); core::mem::size_of::<AukServiceRegistration>()];
+const _: [(); 8] = [(); core::mem::align_of::<AukServiceRegistration>()];
+

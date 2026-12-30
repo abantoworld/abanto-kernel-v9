@@ -127,3 +127,12 @@ pub struct AukSpatialTransform {
     /// Compositor layer stack order.
     pub z_order: i16,
 }
+
+// Compile-time wire layout assertions.
+const _: [(); 56] = [(); core::mem::size_of::<AukSurfaceDesc>()];
+const _: [(); 8] = [(); core::mem::align_of::<AukSurfaceDesc>()];
+const _: [(); 32] = [(); core::mem::size_of::<AukInputEvent>()];
+const _: [(); 8] = [(); core::mem::align_of::<AukInputEvent>()];
+const _: [(); 16] = [(); core::mem::size_of::<AukSpatialTransform>()];
+const _: [(); 4] = [(); core::mem::align_of::<AukSpatialTransform>()];
+

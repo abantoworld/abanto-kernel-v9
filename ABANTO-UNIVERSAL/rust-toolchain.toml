@@ -1,8 +1,9 @@
-# ABANTO UNIVERSAL KERNEL V9.0 — Pinned Rust Toolchain
-# Nightly is required for `-Z build-std=core,compiler_builtins` when targeting
-# freestanding bare-metal JSON targets (x86_64-auk-none, aarch64-auk-none, riscv64-auk-none).
+# ABANTO-KERNEL (AK) V9.0 — Pinned Rust Toolchain
+# Pinned to exact manifest date matching rustc 1.103.0-nightly (86e1353db 2026-12-29)
+# required for `-Z json-target-spec` and `-Z build-std=core,compiler_builtins`
+# across x86_64, AArch64, and RISC-V 64 bare-metal targets.
 
 [toolchain]
-channel = "nightly"
+channel = "nightly-2026-12-30"
 components = ["rust-src", "llvm-tools-preview", "rustfmt", "clippy"]
 profile = "minimal"

@@ -1,8 +1,19 @@
 node_modules/
-build/
+/build/
 dist/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+
+# Rust / Cargo build outputs
+target/
+
+# Python cache artifacts
+__pycache__/
+*.pyc
+
+# Local tooling / internal artifacts
+.aistudio/
+

@@ -1,4 +1,4 @@
-# ABANTO UNIVERSAL KERNEL V9.0 — Cargo Build Configuration
+# ABANTO-KERNEL (AK) V9.0 — Cargo Build Configuration
 # Strict freestanding bare-metal defaults; zero host-OS runtime assumptions.
 
 [build]
@@ -17,3 +17,5 @@ check-contracts-x86 = "check -p auk-ipc-protocol -p auk-kernel-abi -p auk-driver
 check-contracts-arm64 = "check -p auk-ipc-protocol -p auk-kernel-abi -p auk-driver-api -p auk-os-api -p auk-gui-api --target tools/build/targets/aarch64-auk-none.json"
 check-contracts-riscv64 = "check -p auk-ipc-protocol -p auk-kernel-abi -p auk-driver-api -p auk-os-api -p auk-gui-api --target tools/build/targets/riscv64-auk-none.json"
 check-kernel-x86 = "check -p abanto-kernel --target tools/build/targets/x86_64-auk-none.json"
+check-kernel-arm64 = "check -p abanto-kernel --target tools/build/targets/aarch64-auk-none.json"
+check-kernel-riscv64 = "check -p abanto-kernel --target tools/build/targets/riscv64-auk-none.json"

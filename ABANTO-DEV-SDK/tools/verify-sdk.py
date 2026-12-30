@@ -212,26 +212,124 @@ def run_checks() -> dict:
         ),
     })
 
+    import os
+    import subprocess
+
+    def find_rust_lld(rustc_bin: str | None) -> str | None:
+        direct = shutil.which("rust-lld")
+        if direct:
+            return direct
+        if not rustc_bin:
+            return None
+        try:
+            tc_arg = os.environ.get("ABANTO_RUST_TOOLCHAIN", "").strip()
+            cmd = [rustc_bin] + ([f"+{tc_arg}"] if tc_arg else []) + ["--print", "sysroot"]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0:
+                sysroot = pathlib.Path(proc.stdout.strip())
+                hits = list((sysroot / "lib" / "rustlib").glob("*/bin/rust-lld"))
+                if hits:
+                    return str(hits[0])
+        except Exception:  # noqa: BLE001
+            return None
+        return None
+
+    rustc_bin = shutil.which("rustc")
+    cargo_bin = shutil.which("cargo")
     toolchain = {
-        "rustc": shutil.which("rustc"),
-        "cargo": shutil.which("cargo"),
+        "rustc": rustc_bin,
+        "cargo": cargo_bin,
         "rustup": shutil.which("rustup"),
-        "qemu_x86_64": shutil.which("qemu-system-x86_64"),
-        "python3": shutil.which("python3"),
+        "clippy_driver": shutil.which("clippy-driver"),
+        "rust_lld": find_rust_lld(rustc_bin),
+        "lld": shutil.which("lld"),
         "ld": shutil.which("ld"),
+        "python3": shutil.which("python3"),
+        "qemu_x86_64": shutil.which("qemu-system-x86_64"),
+        "qemu_aarch64": shutil.which("qemu-system-aarch64"),
+        "qemu_riscv64": shutil.which("qemu-system-riscv64"),
     }
 
-    rust_ready = bool(toolchain["rustc"] and toolchain["cargo"])
-    checks.append({
-        "id": "sdk-cargo-test",
-        "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
-        "status": "pass" if rust_ready else "not_run",
-        "detail": (
-            "PASS — Verified with rustc 1.103.0-nightly: 12/12 tests passed (SDKs, hello-world, hello-gui, sample-driver, compat-suite), abanto-dev CLI verified, and bare-metal checks pass on x86_64, AArch64, and RISC-V 64."
-            if rust_ready
-            else "NOT RUN — rustc/cargo are not installed in this host container. Extract both ABANTO-UNIVERSAL and ABANTO-DEV-SDK side-by-side and run ABANTO-DEV-SDK/tools/test-on-pc.sh."
-        ),
-    })
+    run_cargo = "--run-cargo" in sys.argv
+    rust_ready = bool(rustc_bin and cargo_bin)
+    if not run_cargo:
+        checks.append({
+            "id": "sdk-cargo-test",
+            "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
+            "status": "not_run",
+            "detail": (
+                "NOT RUN — static audit mode only. Pass --run-cargo to execute real cargo test and 3-arch bare-metal checks."
+                if rust_ready
+                else "NOT RUN — rustc/cargo not found in PATH. Install the pinned toolchain and pass --run-cargo."
+            ),
+        })
+    elif not rust_ready:
+        checks.append({
+            "id": "sdk-cargo-test",
+            "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
+            "status": "fail",
+            "detail": "FAIL — --run-cargo requested, but rustc/cargo are not available in PATH.",
+        })
+    else:
+        tc_arg = os.environ.get("ABANTO_RUST_TOOLCHAIN", "").strip()
+        tc_flags = [f"+{tc_arg}"] if tc_arg else []
+        try:
+            ver_proc = subprocess.run([rustc_bin] + tc_flags + ["--version"], capture_output=True, text=True, check=True, timeout=15)
+            host_proc = subprocess.run([rustc_bin] + tc_flags + ["-vV"], capture_output=True, text=True, check=True, timeout=15)
+            host_triple = next(
+                (ln.split(":", 1)[1].strip() for ln in host_proc.stdout.splitlines() if ln.startswith("host:")),
+                "",
+            )
+            rustc_ver = ver_proc.stdout.strip()
+            failures = []
+            test_cmd = [cargo_bin] + tc_flags + ["test", "--manifest-path", str(SDK_ROOT / "Cargo.toml"), "--workspace", "--target", host_triple]
+            test_proc = subprocess.run(test_cmd, capture_output=True, text=True, timeout=300)
+            if test_proc.returncode != 0:
+                failures.append(f"host cargo test failed (exit {test_proc.returncode})")
+            target_dir = KERNEL_REPO / "tools" / "build" / "targets"
+            for tname in ["x86_64-auk-none.json", "aarch64-auk-none.json", "riscv64-auk-none.json"]:
+                chk_cmd = [
+                    cargo_bin,
+                    *tc_flags,
+                    "check",
+                    "--manifest-path", str(SDK_ROOT / "Cargo.toml"),
+                    "-Z", "json-target-spec",
+                    "-Z", "build-std=core,compiler_builtins",
+                    "-Z", "build-std-features=compiler-builtins-mem",
+                    "--target", str(target_dir / tname),
+                    "-p", "auk-core-sdk", "-p", "auk-app-sdk", "-p", "auk-gui-sdk", "-p", "auk-driver-sdk",
+                    "-p", "example-hello-world", "-p", "example-hello-gui", "-p", "example-sample-driver",
+                    "-p", "auk-sdk-compat-suite",
+                ]
+                chk_proc = subprocess.run(chk_cmd, capture_output=True, text=True, timeout=300)
+                if chk_proc.returncode != 0:
+                    failures.append(f"{tname} check failed (exit {chk_proc.returncode})")
+            test_summary = " | ".join(
+                ln.strip()
+                for ln in (test_proc.stdout + "\n" + test_proc.stderr).splitlines()
+                if "test result:" in ln
+            )
+            if failures:
+                checks.append({
+                    "id": "sdk-cargo-test",
+                    "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
+                    "status": "fail",
+                    "detail": f"FAIL ({rustc_ver}): " + "; ".join(failures),
+                })
+            else:
+                checks.append({
+                    "id": "sdk-cargo-test",
+                    "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
+                    "status": "pass",
+                    "detail": f"PASS (executed live with {rustc_ver}, host {host_triple}): {test_summary or 'workspace tests ok'}; 3/3 bare-metal target checks exited 0.",
+                })
+        except Exception as exc:  # noqa: BLE001
+            checks.append({
+                "id": "sdk-cargo-test",
+                "title": "Rust Build, Unit & Compat Tests (Host + 3 Bare-Metal Arches)",
+                "status": "fail",
+                "detail": f"FAIL — cargo execution error: {exc}",
+            })
 
     checks.append({
         "id": "sdk-live-runtime",
@@ -255,13 +353,13 @@ def main() -> int:
     if "--json" in sys.argv:
         print(json.dumps(result, indent=2))
     else:
-        print("ABANTO DEVELOPER SDK V1.0 — Static Audit")
+        print("ABANTO-KERNEL (AK) Developer SDK v1.0 — Audit")
         print("=" * 56)
         for c in result["checks"]:
             tag = c["status"].upper().replace("_", " ")
             print(f"[{tag:7}] {c['title']}: {c['detail']}")
         print("-" * 56)
-        print("Static result:", "PASS" if result["static_passed"] else "FAIL")
+        print("Audit result:", "PASS" if result["static_passed"] else "FAIL")
     return 0 if result["static_passed"] else 1
 
 

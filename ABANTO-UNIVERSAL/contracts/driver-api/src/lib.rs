@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Project: ABANTO UNIVERSAL KERNEL V9.0 (AUK)
-// Contract: auk-driver-api v1.0.0
-// Phase: Phase 1 — Foundation Contract (Original Design)
+// Contract: auk-driver-api v1.1.0
+// Phase: Phase 1 / Canonical V9 Contract Hardening
 // Status: CONTRACT AUTHORED (Driver runtime implementations scheduled for Phase 3 & Phase 8)
 
 //! Original driver lifecycle, hardware isolation, and DMA descriptor contract
 //! for `ABANTO-DRIVERS`.
 
 #![no_std]
+
+use core::mem::{align_of, size_of};
 
 pub use auk_ipc_protocol::AukEndpointId;
 pub use auk_kernel_abi::{AukArchId, AukCapToken};
@@ -16,7 +18,7 @@ pub use auk_kernel_abi::{AukArchId, AukCapToken};
 pub const AUK_DRIVER_API_MAJOR: u16 = 1;
 
 /// Minor version of the universal driver API contract.
-pub const AUK_DRIVER_API_MINOR: u16 = 0;
+pub const AUK_DRIVER_API_MINOR: u16 = 1;
 
 /// Supported independent driver categories in ABANTO-DRIVERS.
 #[repr(u16)]
@@ -66,7 +68,7 @@ pub enum AukDriverIsolation {
     EarlyHalModule = 1,
 }
 
-/// Static declaration block embedded inside every loadable AUK driver module.
+/// Static declaration block embedded inside every loadable AUK driver module (v1.0 compat, 32 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AukDriverManifest {
@@ -88,6 +90,40 @@ pub struct AukDriverManifest {
     pub device_id: u32,
     /// Required capability bitmask requested at driver load time.
     pub required_caps: u64,
+}
+
+/// Hardware bus binding mechanism supported beyond PCI vendor/device IDs (ARM/RISC-V SoCs).
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AukBusMatchKind {
+    /// Virtual or platform-generic software/paravirt device (`virtio`, framebuffer).
+    GenericPlatform = 0,
+    /// PCI / PCIe vendor + device + class triplet.
+    PciDevice = 1,
+    /// Flattened Device Tree (`compatible` FNV-1a / SHA hash + MMIO class).
+    DeviceTreeHash = 2,
+    /// ACPI HID / CID hash match.
+    AcpiHidHash = 3,
+}
+
+/// Architecture-neutral bus matching record for multi-arch driver binding (32 bytes, zero padding).
+#[repr(C, align(8))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AukPlatformBusMatch {
+    /// Match classification (`AukBusMatchKind`).
+    pub match_kind: u16,
+    /// Reserved alignment flags (must be zero in v1.1).
+    pub flags: u16,
+    /// Primary vendor or subsystem identifier.
+    pub vendor_id: u32,
+    /// Primary device or class identifier.
+    pub device_id: u32,
+    /// Reserved alignment field (must be zero in v1.1).
+    pub reserved: u32,
+    /// Stable 64-bit hash of FDT `compatible` or ACPI `_HID`/`_CID` string (0 if PCI/generic).
+    pub compat_hash_lo: u64,
+    /// Upper 64 bits of 128-bit bus match digest (0 if 64-bit / PCI).
+    pub compat_hash_hi: u64,
 }
 
 /// Direction of a DMA buffer transfer verified through the HAL.
@@ -118,7 +154,7 @@ pub struct AukDmaBufferDesc {
     pub reserved: [u8; 7],
 }
 
-/// Fault report delivered to the supervisor when an isolated driver exits unexpectedly.
+/// Legacy v1.0 fault report delivered to the supervisor when an isolated driver exits unexpectedly.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AukDriverFaultReport {
@@ -126,8 +162,51 @@ pub struct AukDriverFaultReport {
     pub driver_endpoint: AukEndpointId,
     /// Fault code reported by kernel isolation layer.
     pub fault_code: u32,
-    /// Architecture-specific faulting instruction pointer (diagnostic only).
+    /// Legacy 32-bit truncated instruction pointer (use [`AukDriverFaultReportV2`] for full 64-bit).
     pub fault_ip: u32,
     /// Monotonic timestamp (nanoseconds) when the fault occurred.
     pub timestamp_ns: u64,
+}
+
+/// Canonical 64-bit driver fault report preventing `fault_ip` truncation across `x86_64`, `AArch64`, and `RISC-V 64`.
+#[repr(C, align(8))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AukDriverFaultReportV2 {
+    /// Driver endpoint that terminated or became unresponsive.
+    pub driver_endpoint: AukEndpointId,
+    /// Fault code reported by kernel isolation layer.
+    pub fault_code: u32,
+    /// Reserved flags/subcode field (0 in v1.1).
+    pub fault_flags: u32,
+    /// Full 64-bit architecture-neutral faulting instruction pointer (diagnostic only).
+    pub fault_ip: u64,
+    /// Monotonic timestamp (nanoseconds) when the fault occurred.
+    pub timestamp_ns: u64,
+}
+
+// Compile-time wire layout assertions.
+const _: [(); 32] = [(); size_of::<AukDriverManifest>()];
+const _: [(); 32] = [(); size_of::<AukPlatformBusMatch>()];
+const _: [(); 8] = [(); align_of::<AukPlatformBusMatch>()];
+const _: [(); 32] = [(); size_of::<AukDmaBufferDesc>()];
+const _: [(); 24] = [(); size_of::<AukDriverFaultReport>()];
+const _: [(); 32] = [(); size_of::<AukDriverFaultReportV2>()];
+const _: [(); 8] = [(); align_of::<AukDriverFaultReportV2>()];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fault_report_v2_preserves_full_64bit_ip() {
+        let rep = AukDriverFaultReportV2 {
+            driver_endpoint: AukEndpointId(9),
+            fault_code: 0xDEAD,
+            fault_flags: 0,
+            fault_ip: 0xFFFF_8000_0040_1234,
+            timestamp_ns: 123_456,
+        };
+        assert_eq!(rep.fault_ip >> 32, 0xFFFF_8000);
+        assert_eq!(size_of::<AukDriverFaultReportV2>(), 32);
+    }
 }

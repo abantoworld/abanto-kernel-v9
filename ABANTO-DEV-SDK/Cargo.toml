@@ -1,5 +1,5 @@
-# ABANTO Developer SDK v1.0 (ABANTO-DEV-SDK)
-# Independent Rust workspace consuming ONLY versioned ABANTO-UNIVERSAL contracts.
+# ABANTO-KERNEL (AK) Developer SDK v1.0 (ABANTO-DEV-SDK)
+# Independent Rust workspace in the AK monorepo consuming ONLY versioned ABANTO-UNIVERSAL contracts.
 # Zero dependency on private kernel, OS, GUI, or CLI internals.
 
 [workspace]
@@ -34,9 +34,11 @@ exclude = [
 [workspace.package]
 version = "1.0.0"
 edition = "2021"
+# Note: `rust-version = "1.81"` applies to host checks/`abanto-dev`; bare-metal JSON targets
+# require pinned `nightly-2026-12-30` (`-Z json-target-spec`, `-Z build-std`).
 rust-version = "1.81"
 license = "Apache-2.0 OR MIT"
-authors = ["ABANTO Universal Kernel Engineering"]
+authors = ["ABANTO-KERNEL Engineering"]
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

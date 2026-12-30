@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Project: ABANTO UNIVERSAL KERNEL V9.0 (AUK)
-// Contract: auk-ipc-protocol v1.0.0
-// Phase: Phase 1 — Foundation Contract (Original Design)
-// Status: CONTRACT AUTHORED (Host/bare-metal rustc verification pending PC toolchain)
+// Contract: auk-ipc-protocol v1.1.0
+// Phase: Phase 1 / Canonical V9 Contract Hardening
+// Status: CONTRACT AUTHORED
 
 //! Original capability-based inter-process communication (IPC) contract for
 //! ABANTO Universal Kernel v9.0.
 //!
 //! This crate defines wire-stable `#[repr(C)]` headers, endpoint handles,
 //! capability descriptors, version negotiation, shared-memory grants, and
-//! bounded error codes shared between independent system cores.
+//! bounded error codes shared between independent system cores (`abanto-kernel.akb`,
+//! `abanto-os.aos`, and `asutra-gui.aui`).
 
 #![no_std]
+
+use core::mem::{align_of, size_of};
 
 /// Major version of the AUK IPC wire protocol. Breaking changes increment this.
 pub const AUK_IPC_VERSION_MAJOR: u16 = 1;
 
 /// Minor version of the AUK IPC wire protocol. Backward-compatible additions increment this.
-pub const AUK_IPC_VERSION_MINOR: u16 = 0;
+pub const AUK_IPC_VERSION_MINOR: u16 = 1;
 
 /// Fixed magic tag identifying an AUK IPC v9 envelope ("AUK9").
 pub const AUK_IPC_ENVELOPE_MAGIC: u32 = 0x4155_4B39;
@@ -33,6 +36,16 @@ pub const AUK_IPC_TIMEOUT_POLL: u64 = 0;
 
 /// Special timeout value meaning "block until delivered or endpoint closed".
 pub const AUK_IPC_TIMEOUT_INFINITE: u64 = u64::MAX;
+
+/// Shared-memory access flag permitting read mappings (`bit 0`).
+pub const AUK_SHMEM_FLAG_READ: u32 = 1 << 0;
+/// Shared-memory access flag permitting write mappings (`bit 1`).
+pub const AUK_SHMEM_FLAG_WRITE: u32 = 1 << 1;
+/// Shared-memory access flag requesting ownership transfer semantics (`bit 2`).
+pub const AUK_SHMEM_FLAG_TRANSFER: u32 = 1 << 2;
+/// Bitmask of all recognized v1.x shared-memory access flags.
+pub const AUK_SHMEM_FLAGS_KNOWN_MASK: u32 =
+    AUK_SHMEM_FLAG_READ | AUK_SHMEM_FLAG_WRITE | AUK_SHMEM_FLAG_TRANSFER;
 
 /// Opaque identifier of a registered IPC endpoint within a protection domain.
 #[repr(transparent)]
@@ -132,11 +145,11 @@ pub enum AukIpcError {
     TimedOut = 6,
     /// Payload length exceeded `AUK_IPC_MAX_INLINE_BYTES`.
     PayloadTooLarge = 7,
-    /// Shared-memory grant violated page alignment or non-zero length rules.
+    /// Shared-memory grant violated page alignment, bounds, overflow, or reserved rules.
     InvalidMemoryWindow = 8,
     /// Sender attempted to attach more than `AUK_IPC_MAX_ATTACHED_CAPS` tokens.
     TooManyCapabilities = 9,
-    /// Queue policy is incompatible with the message kind.
+    /// Queue policy, kind, flags, or reserved fields violated protocol invariants.
     PolicyViolation = 10,
 }
 
@@ -150,7 +163,7 @@ pub struct AukVersionOffer {
     pub min_minor: u16,
     /// Highest minor version implemented by the initiator.
     pub max_minor: u16,
-    /// Reserved for future feature-flag negotiation (must be zero in v1.0).
+    /// Reserved for future feature-flag negotiation (must be zero in v1.x).
     pub reserved: u16,
 }
 
@@ -187,23 +200,39 @@ impl AukVersionOffer {
 pub struct AukSharedWindow {
     /// Kernel-assigned region handle.
     pub region_handle: u64,
-    /// Byte length of the shared window (must be a non-zero multiple of 4096).
+    /// Byte length of the shared window (must be a non-zero multiple of the active granule).
     pub byte_len: u64,
     /// Starting offset within the region visible to the receiver.
     pub offset: u64,
-    /// Access flags (bit 0 = read, bit 1 = write, bit 2 = transfer ownership).
+    /// Access flags (`AUK_SHMEM_FLAG_*`).
     pub access_flags: u32,
     /// Reserved alignment padding (must be zero).
     pub reserved: u32,
 }
 
 impl AukSharedWindow {
-    /// Validates alignment and non-zero size invariants prior to mapping.
+    /// Validates baseline 4 KiB alignment, bounds overflow, flags, and non-zero size invariants.
+    #[inline]
     pub const fn validate(&self) -> Result<(), AukIpcError> {
-        if self.region_handle == 0 || self.byte_len == 0 {
+        self.validate_for_granule(4096)
+    }
+
+    /// Validates shared-memory window invariants against an explicit power-of-two `granule_bytes`.
+    pub const fn validate_for_granule(&self, granule_bytes: u64) -> Result<(), AukIpcError> {
+        if self.region_handle == 0 || self.byte_len == 0 || self.reserved != 0 {
             return Err(AukIpcError::InvalidMemoryWindow);
         }
-        if (self.byte_len & 0xFFF) != 0 || (self.offset & 0xFFF) != 0 {
+        if granule_bytes == 0 || !granule_bytes.is_power_of_two() {
+            return Err(AukIpcError::InvalidMemoryWindow);
+        }
+        let mask = granule_bytes - 1;
+        if (self.byte_len & mask) != 0 || (self.offset & mask) != 0 {
+            return Err(AukIpcError::InvalidMemoryWindow);
+        }
+        if self.offset.checked_add(self.byte_len).is_none() {
+            return Err(AukIpcError::InvalidMemoryWindow);
+        }
+        if (self.access_flags & !AUK_SHMEM_FLAGS_KNOWN_MASK) != 0 {
             return Err(AukIpcError::InvalidMemoryWindow);
         }
         Ok(())
@@ -228,7 +257,7 @@ pub struct AukIpcHeader {
     pub cap_count: u8,
     /// Queue saturation policy (`AukQueuePolicy`).
     pub queue_policy: u8,
-    /// Reserved header flags (must be zero in v1.0).
+    /// Reserved header flags (must be zero in v1.x).
     pub flags: u16,
     /// Originating endpoint handle (filled/verified by kernel transport).
     pub sender: AukEndpointId,
@@ -240,14 +269,14 @@ pub struct AukIpcHeader {
     pub timeout_ns: u64,
     /// Caller-defined operation code scoped to the receiving service contract.
     pub opcode: u32,
-    /// Reserved alignment padding (must be zero in v1.0).
+    /// Reserved alignment padding (must be zero in v1.x).
     pub reserved_pad: u32,
     /// Capability token authorizing this transmission.
     pub auth_token: AukCapToken,
 }
 
 impl AukIpcHeader {
-    /// Returns `Ok(())` when the header satisfies all protocol v1.0 invariants.
+    /// Returns `Ok(())` when the header satisfies all protocol v1.x wire invariants.
     pub const fn validate(&self) -> Result<(), AukIpcError> {
         if self.magic != AUK_IPC_ENVELOPE_MAGIC {
             return Err(AukIpcError::InvalidMagic);
@@ -255,15 +284,24 @@ impl AukIpcHeader {
         if self.version_major != AUK_IPC_VERSION_MAJOR {
             return Err(AukIpcError::VersionMismatch);
         }
+        if self.kind < 1 || self.kind > 6 {
+            return Err(AukIpcError::PolicyViolation);
+        }
         if (self.payload_len as usize) > AUK_IPC_MAX_INLINE_BYTES {
             return Err(AukIpcError::PayloadTooLarge);
         }
         if (self.cap_count as usize) > AUK_IPC_MAX_ATTACHED_CAPS {
             return Err(AukIpcError::TooManyCapabilities);
         }
+        if self.queue_policy > (AukQueuePolicy::DropOldestEvent as u8) {
+            return Err(AukIpcError::PolicyViolation);
+        }
         if self.queue_policy == (AukQueuePolicy::DropOldestEvent as u8)
             && self.kind != (AukIpcKind::Event as u16)
         {
+            return Err(AukIpcError::PolicyViolation);
+        }
+        if self.flags != 0 || self.reserved_pad != 0 {
             return Err(AukIpcError::PolicyViolation);
         }
         Ok(())
@@ -282,17 +320,20 @@ pub struct AukIpcEnvelope {
     pub payload: [u8; AUK_IPC_MAX_INLINE_BYTES],
 }
 
-// Compile-time layout assertions (verified once rustc runs on PC).
-const _: [(); 64] = [(); core::mem::size_of::<AukIpcHeader>()];
-const _: [(); 32] = [(); core::mem::size_of::<AukSharedWindow>()];
+// Compile-time wire layout assertions.
+const _: [(); 8] = [(); size_of::<AukVersionOffer>()];
+const _: [(); 64] = [(); size_of::<AukIpcHeader>()];
+const _: [(); 8] = [(); align_of::<AukIpcHeader>()];
+const _: [(); 32] = [(); size_of::<AukSharedWindow>()];
+const _: [(); 352] = [(); size_of::<AukIpcEnvelope>()];
+const _: [(); 8] = [(); align_of::<AukIpcEnvelope>()];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn header_size_and_validation() {
-        let hdr = AukIpcHeader {
+    fn valid_hdr() -> AukIpcHeader {
+        AukIpcHeader {
             magic: AUK_IPC_ENVELOPE_MAGIC,
             version_major: AUK_IPC_VERSION_MAJOR,
             version_minor: AUK_IPC_VERSION_MINOR,
@@ -308,18 +349,74 @@ mod tests {
             opcode: 7,
             reserved_pad: 0,
             auth_token: AukCapToken::EMPTY,
-        };
-        assert_eq!(core::mem::size_of::<AukIpcHeader>(), 64);
+        }
+    }
+
+    #[test]
+    fn header_size_and_validation() {
+        let hdr = valid_hdr();
+        assert_eq!(size_of::<AukIpcHeader>(), 64);
         assert_eq!(hdr.validate(), Ok(()));
+
+        let mut bad_flags = hdr;
+        bad_flags.flags = 1;
+        assert_eq!(bad_flags.validate(), Err(AukIpcError::PolicyViolation));
+
+        let mut bad_kind = hdr;
+        bad_kind.kind = 99;
+        assert_eq!(bad_kind.validate(), Err(AukIpcError::PolicyViolation));
+    }
+
+    #[test]
+    fn shared_window_granule_and_overflow_checks() {
+        let w = AukSharedWindow {
+            region_handle: 1,
+            byte_len: 16_384,
+            offset: 16_384,
+            access_flags: AUK_SHMEM_FLAG_READ | AUK_SHMEM_FLAG_WRITE,
+            reserved: 0,
+        };
+        assert_eq!(w.validate_for_granule(16_384), Ok(()));
+        assert_eq!(
+            w.validate_for_granule(65_536),
+            Err(AukIpcError::InvalidMemoryWindow)
+        );
+
+        let mut overflow = w;
+        overflow.offset = u64::MAX - 4095;
+        overflow.byte_len = 8192;
+        assert_eq!(overflow.validate(), Err(AukIpcError::InvalidMemoryWindow));
+
+        let mut bad_reserved = w;
+        bad_reserved.reserved = 1;
+        assert_eq!(
+            bad_reserved.validate(),
+            Err(AukIpcError::InvalidMemoryWindow)
+        );
     }
 
     #[test]
     fn version_negotiation_matrix() {
-        let a = AukVersionOffer { major: 1, min_minor: 0, max_minor: 3, reserved: 0 };
-        let b = AukVersionOffer { major: 1, min_minor: 1, max_minor: 2, reserved: 0 };
+        let a = AukVersionOffer {
+            major: 1,
+            min_minor: 0,
+            max_minor: 3,
+            reserved: 0,
+        };
+        let b = AukVersionOffer {
+            major: 1,
+            min_minor: 1,
+            max_minor: 2,
+            reserved: 0,
+        };
         assert_eq!(a.negotiate(b), Ok((1, 2)));
 
-        let incompatible = AukVersionOffer { major: 2, min_minor: 0, max_minor: 0, reserved: 0 };
+        let incompatible = AukVersionOffer {
+            major: 2,
+            min_minor: 0,
+            max_minor: 0,
+            reserved: 0,
+        };
         assert_eq!(a.negotiate(incompatible), Err(AukIpcError::VersionMismatch));
     }
 }

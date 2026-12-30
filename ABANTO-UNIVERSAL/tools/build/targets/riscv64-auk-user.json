@@ -1,0 +1,21 @@
+{
+  "llvm-target": "riscv64",
+  "data-layout": "e-m:e-p:64:64-i64:64-i128:128-n32:64-S128",
+  "arch": "riscv64",
+  "target-endian": "little",
+  "target-pointer-width": 64,
+  "target-c-int-width": 32,
+  "os": "none",
+  "env": "",
+  "executables": true,
+  "linker-flavor": "ld.lld",
+  "linker": "rust-lld",
+  "panic-strategy": "abort",
+  "llvm-abiname": "lp64d",
+  "features": "+m,+a,+f,+d,+c",
+  "code-model": "medium",
+  "relocation-model": "pic",
+  "position-independent-executables": true,
+  "singlethread": false,
+  "max-atomic-width": 64
+}

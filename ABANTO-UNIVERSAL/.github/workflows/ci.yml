@@ -1,69 +1,89 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-# Standalone CI workflow if ABANTO-UNIVERSAL is pushed as its own repository.
-# For the combined monorepo, see /.github/workflows/ci.yml.
+# DEPRECATED IN MONOREPO LAYOUT
+# Canonical CI workflow lives at the monorepo root: /.github/workflows/ci.yml
+# This file is retained strictly as a manual fallback if ABANTO-UNIVERSAL is ever
+# exported outside the monorepo. Keep pinned versions synchronized with root CI.
 
-name: ABANTO-UNIVERSAL CI
+name: ABANTO-KERNEL Standalone CI (Deprecated)
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
-    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  RUST_NIGHTLY_VERSION: "nightly-2026-12-30"
+  REQUIRE_QEMU_BOOT: "false"
 
 jobs:
   audit-and-test:
     name: Static Audit, Tests & Clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@0b9685ab925d4cace10455ac133fc35b460d39b5 # v5.5.0
         with:
           python-version: "3.11"
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@61d9eb1766a5b28d613ec183556eb80a0624c9ea # master
         with:
+          toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
           components: rust-src, llvm-tools-preview, clippy
-      - run: python3 tools/build/verify-phase1.py
+      - run: python3 tools/build/verify-phase1.py --run-cargo
       - run: |
-          HOST_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
-          cargo test --workspace --target "${HOST_TRIPLE}"
-          cargo clippy --workspace --all-targets --target "${HOST_TRIPLE}" -- -D warnings
+          HOST_TRIPLE="$(rustc "+${RUST_NIGHTLY_VERSION}" -vV | awk '/^host:/ {print $2}')"
+          cargo "+${RUST_NIGHTLY_VERSION}" clippy --workspace --all-targets --target "${HOST_TRIPLE}" -- -D warnings
 
   bare-metal:
-    name: Bare-Metal Check (${{ matrix.target }})
+    name: Bare-Metal Check & Clippy (${{ matrix.target }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
         target: [x86_64-auk-none.json, aarch64-auk-none.json, riscv64-auk-none.json]
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@61d9eb1766a5b28d613ec183556eb80a0624c9ea # master
         with:
-          components: rust-src, llvm-tools-preview
+          toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
+          components: rust-src, llvm-tools-preview, clippy
       - run: |
-          cargo +nightly check \
+          cargo "+${RUST_NIGHTLY_VERSION}" check \
             -Z json-target-spec \
             -Z build-std=core,compiler_builtins \
             -Z build-std-features=compiler-builtins-mem \
             --target "tools/build/targets/${{ matrix.target }}" \
             --workspace
+      - run: |
+          cargo "+${RUST_NIGHTLY_VERSION}" clippy \
+            -Z json-target-spec \
+            -Z build-std=core,compiler_builtins \
+            -Z build-std-features=compiler-builtins-mem \
+            --target "tools/build/targets/${{ matrix.target }}" \
+            --workspace -- -D warnings
 
   qemu-boot-test:
-    name: QEMU x86_64 Boot Test (Phase 2 Gate)
+    name: QEMU x86_64 Boot Gate (Activated in Phase 2)
     runs-on: ubuntu-latest
     needs: [bare-metal]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
           IMAGE_PATH="target/x86_64-auk-none/release/abanto-kernel.iso"
           if [ ! -f "${IMAGE_PATH}" ]; then
-            echo "NOT RUN: ${IMAGE_PATH} missing (Phase 1 only — Phase 2 bootable kernel not implemented)."
+            if [ "${REQUIRE_QEMU_BOOT}" = "true" ]; then
+              echo "FAIL: REQUIRE_QEMU_BOOT=true but ${IMAGE_PATH} is missing."
+              exit 1
+            fi
+            echo "NOT RUN: ${IMAGE_PATH} missing (REQUIRE_QEMU_BOOT=false; Phase 2 not implemented)."
             exit 0
           fi
-          timeout 25 qemu-system-x86_64 -machine q35 -m 256M -display none -serial file:qemu-serial.log -no-reboot -cdrom "${IMAGE_PATH}" || true
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86
+          set +e
+          timeout 25 qemu-system-x86_64 -machine q35 -m 256M -display none -serial file:qemu-serial.log -no-reboot -cdrom "${IMAGE_PATH}"
+          QEMU_RC=$?
+          set -e
           cat qemu-serial.log
+          if [ "${QEMU_RC}" -ne 0 ] && [ "${QEMU_RC}" -ne 124 ]; then
+            exit "${QEMU_RC}"
+          fi
           grep -q "ABANTO-KERNEL" qemu-serial.log

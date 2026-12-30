@@ -5,14 +5,22 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "ASUTRA-GUI independent graphical environment skeleton (Phase 6 NOT IMPLEMENTED)"
+description = "ASUTRA-GUI (asutra-gui.aui) independent GPU-native graphical engine supporting OS-integrated and Direct Kernel modes"
+
+[features]
+# Default enables both adapters so workspace builds verify both paths; Mode 4 images build with
+# `--no-default-features --features backend-direct-kernel` for zero ABANTO-OS dependency.
+default = ["backend-os-adapter", "backend-direct-kernel"]
+backend-os-adapter = ["dep:auk-os-api"]
+backend-direct-kernel = ["dep:auk-kernel-abi"]
 
 [dependencies]
-# Strict independence: GUI consumes only published GUI, OS, and IPC contracts.
-# NEVER depend on abanto-kernel internals.
+# Strict independence: GUI consumes only published GUI, IPC, kernel ABI, or optional OS contracts.
+# NEVER depend on abanto-kernel internals or require ABANTO-OS unconditionally.
 auk-gui-api = { path = "../../contracts/gui-api" }
-auk-os-api = { path = "../../contracts/os-api" }
 auk-ipc-protocol = { path = "../../contracts/ipc-protocol" }
+auk-kernel-abi = { path = "../../contracts/kernel-abi", optional = true }
+auk-os-api = { path = "../../contracts/os-api", optional = true }
 
 [lints]
 workspace = true
