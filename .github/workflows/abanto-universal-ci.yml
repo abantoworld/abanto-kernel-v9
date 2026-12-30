@@ -78,6 +78,16 @@ jobs:
       - name: Prepare CI artifact & serial log directory
         run: mkdir -p ci-artifacts/serial
 
+      - name: Verify custom bare-metal JSON target specs (tools/build/targets/*.json)
+        run: |
+          for spec in \
+            ABANTO-UNIVERSAL/tools/build/targets/x86_64-abanto-none.json \
+            ABANTO-UNIVERSAL/tools/build/targets/aarch64-abanto-none.json \
+            ABANTO-UNIVERSAL/tools/build/targets/riscv64-abanto-none.json; do
+            test -f "$spec"
+            echo "Verified custom target spec: $spec"
+          done
+
       - name: Run full 3-arch build & host unit test suite (check-on-pc.sh)
         run: |
           set -o pipefail

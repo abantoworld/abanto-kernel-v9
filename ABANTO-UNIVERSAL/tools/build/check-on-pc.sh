@@ -4,6 +4,18 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
+echo "==> Verifying 3 custom bare-metal target JSON specs..."
+for spec in \
+  "tools/build/targets/x86_64-abanto-none.json" \
+  "tools/build/targets/aarch64-abanto-none.json" \
+  "tools/build/targets/riscv64-abanto-none.json"; do
+  if [ ! -f "$spec" ]; then
+    echo "ERROR: Missing custom target spec: $spec" >&2
+    exit 1
+  fi
+  echo "    [OK] $spec"
+done
+
 echo "==> Running ABANTO-KERNEL v9.0 static & Cargo verification..."
 python3 tools/build/verify-phase1.py --run-cargo
 
