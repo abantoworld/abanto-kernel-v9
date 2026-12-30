@@ -197,6 +197,17 @@ mod hw {
         mmio_input_phys: 0x1000_2000,
     };
 
+    struct StaticRuntimeCell(core::cell::UnsafeCell<IsolationRuntime>);
+    // SAFETY: Early bare-metal bring-up executes strictly single-core prior to SMP secondary wakeup.
+    unsafe impl Sync for StaticRuntimeCell {}
+
+    static RT_PHASE_A: StaticRuntimeCell = StaticRuntimeCell(core::cell::UnsafeCell::new(
+        IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys),
+    ));
+    static RT_PHASE_B: StaticRuntimeCell = StaticRuntimeCell(core::cell::UnsafeCell::new(
+        IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys),
+    ));
+
     #[cfg(target_arch = "x86_64")]
     #[inline]
     fn port_in_u8(port: u16) -> u8 {
@@ -518,8 +529,8 @@ mod hw {
         }
 
         // Phase A: Live 4-Way Isolation across Kernel (Ring-0), OS, GUI, and AEP8 App.
-        let mut rt_4way =
-            IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys);
+        // SAFETY: Single-core early boot holds exclusive mutable access to RT_PHASE_A.
+        let rt_4way = unsafe { &mut *RT_PHASE_A.0.get() };
         let Ok(os_dom) = rt_4way.spawn_isolated_abanto_bin(
             DomainId::KERNEL,
             &aos_img,
@@ -593,8 +604,8 @@ mod hw {
         uart_write_str("\n");
 
         // Phase B: OS-Free Mode 4 Direct Kernel GUI (asutra-gui.aui + hello-world.aep + zero AOS8).
-        let mut rt_m4 =
-            IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys);
+        // SAFETY: Single-core early boot holds exclusive mutable access to RT_PHASE_B.
+        let rt_m4 = unsafe { &mut *RT_PHASE_B.0.get() };
         let Ok(m4) = rt_m4.boot_mode4_direct_gui_runtime(
             &gpu_adm,
             &input_adm,

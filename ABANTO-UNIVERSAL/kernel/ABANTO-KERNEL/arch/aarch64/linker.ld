@@ -73,6 +73,13 @@ SECTIONS
     __abanto_bss_phys_start = __abanto_bss_start - KERNEL_VIRT_BASE;
     __abanto_bss_phys_end   = __abanto_bss_end - KERNEL_VIRT_BASE;
 
+    .abanto.boot_stack ALIGN(16) (NOLOAD) : AT(ADDR(.abanto.boot_stack) - KERNEL_VIRT_BASE)
+    {
+        __abanto_stack_bottom = .;
+        . += BOOT_STACK_SIZE;
+        __abanto_stack_top = .;
+    } :abanto_data
+
     .abanto.boot_pt ALIGN(4K) (NOLOAD) : AT(ADDR(.abanto.boot_pt) - KERNEL_VIRT_BASE)
     {
         __abanto_boot_pt_start = .;
@@ -81,13 +88,6 @@ SECTIONS
     } :abanto_data
 
     __abanto_boot_pt_phys = __abanto_boot_pt_start - KERNEL_VIRT_BASE;
-
-    .abanto.boot_stack ALIGN(16) (NOLOAD) : AT(ADDR(.abanto.boot_stack) - KERNEL_VIRT_BASE)
-    {
-        __abanto_stack_bottom = .;
-        . += BOOT_STACK_SIZE;
-        __abanto_stack_top = .;
-    } :abanto_data
 
     __abanto_kernel_end = ALIGN(64K);
 
