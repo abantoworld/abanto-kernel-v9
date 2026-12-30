@@ -10,7 +10,7 @@
 //! boundaries with zero sample bounce-buffer copying.
 
 use abanto_ipc_protocol::{
-    AbantoSharedWindow, LockFreeSpscIndex, ABANTO_SHMEM_FLAG_READ, FLAG_BORROWED,
+    AbantoSharedWindow, LockFreeSpscIndex, ABANTO_SHMEM_FLAG_READ,
 };
 
 /// Canonical audio sample rate in Hz (`48 kHz`).
@@ -154,6 +154,7 @@ impl AsutraAudioRing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use abanto_ipc_protocol::FLAG_BORROWED;
 
     #[test]
     fn exchanges_flag_borrowed_pcm_windows_over_lock_free_spsc_without_memcpy() {

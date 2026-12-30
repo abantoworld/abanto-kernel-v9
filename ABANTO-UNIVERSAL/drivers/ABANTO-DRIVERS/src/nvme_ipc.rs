@@ -15,7 +15,7 @@ use abanto_ipc_protocol::{
     AbantoIpcKind, AbantoQueuePolicy, AbantoSharedWindow, ABANTO_IPC_ENVELOPE_MAGIC,
     ABANTO_IPC_MAX_ATTACHED_CAPS, ABANTO_IPC_MAX_INLINE_BYTES, ABANTO_IPC_TIMEOUT_POLL,
     ABANTO_IPC_VERSION_MAJOR, ABANTO_IPC_VERSION_MINOR, ABANTO_SHMEM_FLAG_READ,
-    ABANTO_SHMEM_FLAG_WRITE, FLAG_BORROWED,
+    ABANTO_SHMEM_FLAG_WRITE,
 };
 
 /// Block I/O operation codes exchanged between `abantofs.adm` and `abanto-nvme.adm`.
@@ -168,6 +168,7 @@ impl NvmeIpcClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use abanto_ipc_protocol::FLAG_BORROWED;
 
     #[test]
     fn builds_validated_zero_copy_ipc_request_to_nvme_driver() {

@@ -15,9 +15,7 @@
 //!   3. `asutra-gui.aui` (`AUI8` · Ring-3 Independent Core 03)
 //!   4. `*.adm` drivers & `*.aep` apps (`ADM8` / `AEP8` · Ring-3 isolated domains)
 
-use abanto_ipc_protocol::{
-    AbantoDoorbellId, AbantoEndpointId, ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE,
-};
+use abanto_ipc_protocol::{AbantoDoorbellId, AbantoEndpointId};
 use abanto_kernel_abi::{
     AbantoArchId, AbantoArtifact8Kind, AbantoBootMode, AbantoCapRights, AbantoKernelError,
     Aep8SandboxManifest, ENV8_FLAG_DIRECT_KERNEL,
@@ -363,6 +361,7 @@ pub struct Mode4DirectRuntime {
 mod tests {
     use super::*;
     use crate::kernel_core::ipc::empty_envelope;
+    use abanto_ipc_protocol::{ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE};
     use abanto_kernel_abi::{
         AbantoEnvelope8, AEP8_FLAG_DIRECT_GUI_OK, AEP8_FLAG_EPHEMERAL, ENV8_ARCH_ALL,
         ENV8_FLAG_HEADLESS_OK, ENV8_FLAG_ISOLATED_PIE,

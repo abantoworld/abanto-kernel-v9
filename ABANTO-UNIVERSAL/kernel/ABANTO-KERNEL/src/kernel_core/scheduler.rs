@@ -105,7 +105,7 @@ impl ThreadControlBlock {
 pub struct Scheduler {
     threads: [ThreadControlBlock; MAX_THREADS],
     current: ThreadId,
-    rr_cursor: usize,
+    rr_cursors: [usize; 5],
     total_switches: u64,
 }
 
@@ -133,7 +133,7 @@ impl Scheduler {
         Self {
             threads,
             current: ThreadId::IDLE,
-            rr_cursor: 1,
+            rr_cursors: [1; 5],
             total_switches: 0,
         }
     }
@@ -269,30 +269,46 @@ impl Scheduler {
             self.threads[cur_idx].state = ThreadState::Ready;
         }
 
-        let mut best_idx = 0usize;
         let mut best_prio = ThreadPriority::Idle;
         let mut found = false;
 
-        let mut offset = 0usize;
-        while offset < MAX_THREADS {
-            let idx = (self.rr_cursor + offset) % MAX_THREADS;
-            if idx != 0 && self.threads[idx].state == ThreadState::Ready {
-                let prio = self.threads[idx].priority;
+        let mut scan_idx = 1usize;
+        while scan_idx < MAX_THREADS {
+            if self.threads[scan_idx].state == ThreadState::Ready {
+                let prio = self.threads[scan_idx].priority;
                 if !found || prio > best_prio {
-                    best_idx = idx;
                     best_prio = prio;
                     found = true;
                 }
             }
-            offset += 1;
+            scan_idx += 1;
+        }
+
+        let mut best_idx = 0usize;
+        if found {
+            let prio_idx = best_prio as usize;
+            let cursor = self.rr_cursors[prio_idx];
+            let mut offset = 0usize;
+            while offset < MAX_THREADS {
+                let idx = (cursor + offset) % MAX_THREADS;
+                if idx != 0
+                    && self.threads[idx].state == ThreadState::Ready
+                    && self.threads[idx].priority == best_prio
+                {
+                    best_idx = idx;
+                    break;
+                }
+                offset += 1;
+            }
+            let mut next_cursor = (best_idx + 1) % MAX_THREADS;
+            if next_cursor == 0 {
+                next_cursor = 1;
+            }
+            self.rr_cursors[prio_idx] = next_cursor;
         }
 
         self.threads[best_idx].state = ThreadState::Running;
         self.threads[best_idx].remaining_quantum = DEFAULT_QUANTUM_TICKS;
-        self.rr_cursor = (best_idx + 1) % MAX_THREADS;
-        if self.rr_cursor == 0 {
-            self.rr_cursor = 1;
-        }
 
         let next = ThreadId(best_idx as u32);
         if next != self.current {
