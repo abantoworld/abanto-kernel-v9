@@ -70,7 +70,7 @@ mod tests {
             lease_cap: AbantoCapToken(0x0001_0000_0000_0009),
             scanout_window: AbantoSharedWindow {
                 region_handle: 7,
-                byte_len: 1920 * 1080 * 4 + 4096 - ((1920 * 1080 * 4) % 4096),
+                byte_len: 1920 * 1080 * 4 + 4096,
                 offset: 0,
                 access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE,
                 reserved: 0,

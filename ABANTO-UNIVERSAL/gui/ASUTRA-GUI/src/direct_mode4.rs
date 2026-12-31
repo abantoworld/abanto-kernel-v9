@@ -86,6 +86,7 @@ impl Mode4DirectSession {
     /// Validates a 32-byte `AEP8` envelope + sandbox manifest, registers it in `apm`,
     /// invokes **`> RUN APP`**, attaches a live compositor surface, and returns the
     /// rendered glass [`AsbcFrame`] plus back-to-front [`FramePlan`].
+    #[allow(clippy::too_many_arguments)]
     pub fn launch_sandboxed_aep8(
         &mut self,
         package_name: &[u8],
@@ -140,7 +141,7 @@ mod tests {
             lease_cap: AbantoCapToken(0x0100_0001),
             scanout_window: AbantoSharedWindow {
                 region_handle: 1,
-                byte_len: 1920 * 1080 * 4 + 4096 - ((1920 * 1080 * 4) % 4096),
+                byte_len: 1920 * 1080 * 4 + 4096,
                 offset: 0,
                 access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE,
                 reserved: 0,

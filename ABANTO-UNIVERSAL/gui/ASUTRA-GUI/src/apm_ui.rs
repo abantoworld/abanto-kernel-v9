@@ -241,8 +241,7 @@ impl ApmGuiCompositor {
 
     /// Detaches and cleans up a closed or crashed live `.aep` app without harming the GUI.
     pub fn close_app(&mut self, surface_id: AbantoSurfaceId) -> Result<(), AppLaunchError> {
-        let _ = self
-            .scene
+        self.scene
             .destroy_surface(surface_id)
             .map_err(AppLaunchError::Surface)?;
         let mut i = 0usize;
