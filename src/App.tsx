@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { OverviewTab } from './components/OverviewTab';
+import { MemoryMapTab } from './components/MemoryMapTab';
 import { SdkTab } from './components/SdkTab';
 import { ExplorerTab } from './components/ExplorerTab';
 import { ContractsTab } from './components/ContractsTab';
@@ -19,6 +20,7 @@ import type {
 } from './types';
 
 const NAV_ITEMS: { id: WorkspaceTab; label: string }[] = [
+  { id: 'memory-map', label: 'Memory Map' },
   { id: 'overview', label: 'Overview' },
   { id: 'sdk', label: 'Dev SDK' },
   { id: 'explorer', label: 'Explorer' },
@@ -32,7 +34,7 @@ const DEFAULT_FILE: Record<RepoId, string> = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('sdk');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('memory-map');
   const [activeRepo, setActiveRepo] = useState<RepoId>('sdk');
   const [trees, setTrees] = useState<Record<RepoId, RepoTreeResponse | null>>({
     universal: null,
@@ -202,6 +204,13 @@ export default function App() {
           <div className="mb-6 px-4 py-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-800">
             {errorMsg}
           </div>
+        )}
+
+        {activeTab === 'memory-map' && (
+          <MemoryMapTab
+            verification={verifications.universal}
+            onOpenFile={(p) => openFileInExplorer('universal', p)}
+          />
         )}
 
         {activeTab === 'overview' && (

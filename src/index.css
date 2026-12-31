@@ -17,3 +17,23 @@
     font-family: var(--font-mono);
   }
 }
+
+@keyframes zc-dash-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.zc-flow-active {
+  animation: zc-dash-flow 0.75s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-flow-active {
+    animation: none;
+  }
+}
+

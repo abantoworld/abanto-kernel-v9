@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'overview' | 'sdk' | 'explorer' | 'contracts' | 'verification';
+export type WorkspaceTab = 'memory-map' | 'overview' | 'sdk' | 'explorer' | 'contracts' | 'verification';
 export type RepoId = 'universal' | 'sdk';
 
 export interface RepoEntry {
