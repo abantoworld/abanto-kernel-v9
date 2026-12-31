@@ -246,3 +246,15 @@ jobs:
         run: |
           python3 ABANTO-UNIVERSAL/tools/build/verify-phase1.py --run-cargo --run-qemu
           python3 ABANTO-UNIVERSAL/tools/image-builder/build_universal_image.py --verify-only
+
+      - name: Upload universal disk image and QEMU serial logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: abanto-universal-img
+          path: |
+            dist/abanto-universal.img
+            dist/abanto-kernel.akb
+            ABANTO-UNIVERSAL/target/abanto-boot/serial/*.log
+          if-no-files-found: warn
+          retention-days: 14
