@@ -346,18 +346,18 @@ mod uefi_entry {
                 ptr::write_volatile(pd.add(i as usize), (i << 21) | 0x83);
             }
 
-            // Place 6-byte trampoline in executable low_page+2048: `mov cr3, rax; jmp rbx; hlt`
+            // Place 6-byte trampoline in executable low_page+2048: `mov cr3, rax; jmp rcx; hlt`
             let tramp_addr = low_page + 2048;
-            let tramp_code: [u8; 6] = [0x0F, 0x22, 0xD8, 0xFF, 0xE3, 0xF4];
+            let tramp_code: [u8; 6] = [0x0F, 0x22, 0xD8, 0xFF, 0xE1, 0xF4];
             transfer_bytes(tramp_code.as_ptr(), tramp_addr as *mut u8, tramp_code.len());
 
             core::arch::asm!(
                 "cli",
                 "cld",
-                "jmp {tramp}",
-                tramp = in(reg) tramp_addr,
+                "jmp rdx",
+                in("rdx") tramp_addr,
                 in("rax") pt_base,
-                in("rbx") entry_addr,
+                in("rcx") entry_addr,
                 in("rdi") desc_phys,
                 in("rsi") abbt_phys,
                 options(noreturn),
@@ -381,20 +381,17 @@ mod uefi_entry {
             core::arch::asm!(
                 "msr daifset, #0xF",
                 "dsb sy",
-                "mrs {sctlr}, sctlr_el1",
-                "bic {sctlr}, {sctlr}, #0x5", // clear M (bit 0) and C (bit 2)
-                "bic {sctlr}, {sctlr}, #0x1000", // clear I (bit 12)
-                "msr sctlr_el1, {sctlr}",
+                "mrs x9, sctlr_el1",
+                "bic x9, x9, #0x5", // clear M (bit 0) and C (bit 2)
+                "bic x9, x9, #0x1000", // clear I (bit 12)
+                "msr sctlr_el1, x9",
                 "ic iallu",
                 "dsb sy",
                 "isb",
-                "mov x0, {desc}",
-                "mov x1, {abbt}",
-                "br {entry}",
-                sctlr = out(reg) _,
-                desc = in(reg) desc_phys,
-                abbt = in(reg) abbt_phys,
-                entry = in(reg) entry_addr,
+                "br x2",
+                in("x0") desc_phys,
+                in("x1") abbt_phys,
+                in("x2") entry_addr,
                 options(noreturn),
             );
         }
