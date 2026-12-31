@@ -382,8 +382,8 @@ mod uefi_entry {
                 "msr daifset, #0xF",
                 "dsb sy",
                 "mrs x9, sctlr_el1",
-                "bic x9, x9, #0x5", // clear M (bit 0) and C (bit 2)
-                "bic x9, x9, #0x1000", // clear I (bit 12)
+                "movz x10, #0x1005", // M (bit 0) | C (bit 2) | I (bit 12)
+                "bic x9, x9, x10",
                 "msr sctlr_el1, x9",
                 "ic iallu",
                 "dsb sy",
