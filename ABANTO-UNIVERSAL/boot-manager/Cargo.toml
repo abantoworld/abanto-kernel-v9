@@ -11,6 +11,14 @@ description = "ABANTO-KERNEL v9.0 Hardware Bootstrap Layer — independent #![no
 name = "abanto_boot_manager"
 path = "src/lib.rs"
 
+[features]
+uefi-bin = []
+
+[[bin]]
+name = "abanto-uefi"
+path = "src/bin/abanto_uefi.rs"
+required-features = ["uefi-bin"]
+
 [dependencies]
 # Strict diagram isolation: Hardware Bootstrap Layer depends ONLY on abanto-kernel-abi.
 # NEVER add abanto-kernel, abanto-os, asutra-gui, abanto-cli, or driver crates here.

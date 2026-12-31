@@ -87,12 +87,14 @@ abanto_pvh_trampoline64:
     movw %ax, %fs
     movw %ax, %gs
     movl %ebp, %edi
+    xorl %esi, %esi
 
 .global abanto_kernel_entry
 abanto_kernel_entry:
     cli
-    /* Preserve AbantoBootDescriptor / PVH pointer in r12 across BSS zeroing. */
+    /* Preserve primary (AbantoBootDescriptor/PVH) and secondary (ABBT) pointers across BSS zeroing. */
     mov %rdi, %r12
+    mov %rsi, %r13
 
     /* Zero .bss cleanly before entering Rust core. */
     movabs $__abanto_bss_start, %rdi
@@ -106,9 +108,9 @@ abanto_kernel_entry:
     movabs $__abanto_stack_top, %rsp
     and $-16, %rsp
 
-    /* Forward primary arg (rdi) and secondary arg (rsi = 0) into higher-half Rust core. */
+    /* Forward primary arg (rdi) and secondary arg (rsi = ABBT or 0) into higher-half Rust core. */
     mov %r12, %rdi
-    xor %rsi, %rsi
+    mov %r13, %rsi
     movabs $abanto_kernel_rust_entry, %rax
     call *%rax
 

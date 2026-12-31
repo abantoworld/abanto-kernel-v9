@@ -239,6 +239,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
           components: rust-src, llvm-tools-preview
+          targets: x86_64-unknown-uefi,aarch64-unknown-uefi
 
       - name: Build 3-arch ELFs, Polyglot FATK+FATM container, dist/abanto-universal.img & run 3-Arch QEMU Boot
         env:
@@ -255,6 +256,7 @@ jobs:
           path: |
             dist/abanto-universal.img
             dist/abanto-kernel.akb
+            ABANTO-UNIVERSAL/target/abanto-boot/efi/*.EFI
             ABANTO-UNIVERSAL/target/abanto-boot/serial/*.log
           if-no-files-found: warn
           retention-days: 14

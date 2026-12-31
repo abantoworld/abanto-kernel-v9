@@ -512,6 +512,45 @@ def build_bootable_binaries(root: Path = ROOT, verbose: bool = False) -> tuple[b
             issues.append(f"ABANTO-DEV-SDK missing for hello-world.aep ({arch_name})")
 
     if not issues:
+        efi_dir = boot_root / "efi"
+        efi_dir.mkdir(parents=True, exist_ok=True)
+        for uefi_triple, efi_name in (
+            ("x86_64-unknown-uefi", "BOOTX64.EFI"),
+            ("aarch64-unknown-uefi", "BOOTAA64.EFI"),
+        ):
+            uefi_err = _run_checked_step(
+                [
+                    "cargo",
+                    "rustc",
+                    "--manifest-path",
+                    str(root / "Cargo.toml"),
+                    "--release",
+                    "-p",
+                    "abanto-boot-manager",
+                    "--bin",
+                    "abanto-uefi",
+                    "--features",
+                    "uefi-bin",
+                    "--target",
+                    uefi_triple,
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+                root,
+                f"build {efi_name} ({uefi_triple}, -D warnings)",
+                verbose=verbose,
+            )
+            if uefi_err:
+                issues.append(uefi_err)
+            else:
+                src_efi = root / "target" / uefi_triple / "release" / "abanto-uefi.efi"
+                if src_efi.is_file():
+                    shutil.copy2(src_efi, efi_dir / efi_name)
+                else:
+                    issues.append(f"missing compiled {src_efi}")
+
+    if not issues:
         img_builder = root / "tools" / "image-builder" / "build_universal_image.py"
         if img_builder.is_file():
             img_out = root.parent / "dist" / "abanto-universal.img"

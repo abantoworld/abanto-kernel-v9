@@ -345,19 +345,43 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
                 break
             c = nxt
 
-    # Allocate directories: root (cluster 2), ABANTO (cluster 3), subdirs
+    # Allocate directories: root (cluster 2), ABANTO, EFI, EFI/BOOT, and ABANTO subdirs
     root_cluster = alloc_chain(cluster_bytes)
     abanto_cluster = alloc_chain(cluster_bytes)
+    efi_boot_files = files_tree.get("__EFI_BOOT__", {})
+    efi_cluster = alloc_chain(cluster_bytes) if efi_boot_files else 0
+    boot_cluster = alloc_chain(cluster_bytes) if efi_boot_files else 0
     subdir_clusters: dict[str, int] = {}
     for dname in files_tree:
-        if dname != "":
+        if dname not in ("", "__EFI_BOOT__"):
             subdir_clusters[dname] = alloc_chain(cluster_bytes)
 
-    # Root directory entries -> ABANTO
+    # Root directory entries -> ABANTO (and optional EFI)
     root_dir = bytearray(cluster_bytes)
     root_dir[0:32] = _fat_dir_entry(b"ABANTO-ESP ", 0x08, 0, 0)
     root_dir[32:64] = _fat_dir_entry(_dos_short_name("ABANTO"), 0x10, abanto_cluster, 0)
+    if efi_cluster:
+        root_dir[64:96] = _fat_dir_entry(_dos_short_name("EFI"), 0x10, efi_cluster, 0)
     write_cluster_data(root_cluster, bytes(root_dir))
+
+    # /EFI/BOOT/{BOOTX64.EFI, BOOTAA64.EFI}
+    if efi_cluster and boot_cluster:
+        efi_dir = bytearray(cluster_bytes)
+        efi_dir[0:32] = _fat_dir_entry(b".          ", 0x10, efi_cluster, 0)
+        efi_dir[32:64] = _fat_dir_entry(b"..         ", 0x10, 0, 0)
+        efi_dir[64:96] = _fat_dir_entry(_dos_short_name("BOOT"), 0x10, boot_cluster, 0)
+        write_cluster_data(efi_cluster, bytes(efi_dir))
+
+        bdir = bytearray(cluster_bytes)
+        bdir[0:32] = _fat_dir_entry(b".          ", 0x10, boot_cluster, 0)
+        bdir[32:64] = _fat_dir_entry(b"..         ", 0x10, efi_cluster, 0)
+        bslot = 64
+        for fname, fdata in efi_boot_files.items():
+            fc = alloc_chain(len(fdata))
+            write_cluster_data(fc, fdata)
+            bdir[bslot : bslot + 32] = _fat_dir_entry(_dos_short_name(fname), 0x20, fc, len(fdata))
+            bslot += 32
+        write_cluster_data(boot_cluster, bytes(bdir))
 
     # /ABANTO directory entries
     abanto_dir = bytearray(cluster_bytes)
@@ -422,6 +446,17 @@ def build_universal_image(
     out_img_path.parent.mkdir(parents=True, exist_ok=True)
     (out_img_path.parent / "abanto-kernel.akb").write_bytes(container_bytes)
 
+    efi_short_map = {
+        "x86_64": "X64",
+        "aarch64": "AA64",
+        "riscv64": "RV64",
+    }
+    artifact_short_map = {
+        "abanto-kernel.akb": "KERNEL.AKB",
+        "abanto-os.aos": "OS.AOS",
+        "asutra-gui.aui": "GUI.AUI",
+        "hello-world.aep": "APP.AEP",
+    }
     files_tree: dict[str, dict[str, bytes]] = {
         "": {
             "ABANTKRN.AKB": container_bytes,
@@ -430,11 +465,28 @@ def build_universal_image(
     }
     total_payload_bytes = len(container_bytes) + len(files_tree[""]["MANIFEST.JSN"])
     for arch_name, _, _, _ in ARCH_SPECS:
-        files_tree[arch_name] = {}
+        short_dir = efi_short_map[arch_name]
+        files_tree[short_dir] = {}
         for filename, _, _ in ARTIFACT_SPECS:
             data = (boot_root / arch_name / filename).read_bytes()
-            files_tree[arch_name][filename] = data
+            files_tree[short_dir][artifact_short_map[filename]] = data
             total_payload_bytes += len(data)
+
+    # Embed native UEFI fast-bootloaders (/EFI/BOOT/BOOTX64.EFI, BOOTAA64.EFI) when built.
+    efi_boot_dir = boot_root / "efi"
+    efi_entries: dict[str, bytes] = {}
+    for efi_name in ("BOOTX64.EFI", "BOOTAA64.EFI"):
+        epath = efi_boot_dir / efi_name
+        if epath.is_file():
+            edata = epath.read_bytes()
+            if len(edata) < 64 or edata[:2] != b"MZ":
+                raise ValueError(f"Invalid PE32+ EFI header in {epath}")
+            efi_entries[efi_name] = edata
+            total_payload_bytes += len(edata)
+    if efi_entries:
+        files_tree["__EFI_BOOT__"] = efi_entries
+        manifest["uefi_loaders"] = sorted(efi_entries.keys())
+        files_tree[""]["MANIFEST.JSN"] = json.dumps(manifest, indent=2).encode("utf-8")
 
     # Size ESP partition generously to hold all payloads + FAT32 metadata
     esp_bytes = align_up(total_payload_bytes + 4 * 1024 * 1024, 1024 * 1024)

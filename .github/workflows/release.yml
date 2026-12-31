@@ -50,7 +50,7 @@ jobs:
         with:
           toolchain: ${{ env.RUST_NIGHTLY_VERSION }}
           components: rust-src, llvm-tools-preview, clippy
-          targets: x86_64-unknown-none,aarch64-unknown-none,riscv64gc-unknown-none-elf
+          targets: x86_64-unknown-none,aarch64-unknown-none,riscv64gc-unknown-none-elf,x86_64-unknown-uefi,aarch64-unknown-uefi
 
       - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
         run: |
@@ -86,10 +86,14 @@ jobs:
           mkdir -p dist
           test -f dist/abanto-universal.img
           test -f dist/abanto-kernel.akb
+          test -f ABANTO-UNIVERSAL/target/abanto-boot/efi/BOOTX64.EFI
+          test -f ABANTO-UNIVERSAL/target/abanto-boot/efi/BOOTAA64.EFI
+          cp -f ABANTO-UNIVERSAL/target/abanto-boot/efi/BOOTX64.EFI dist/BOOTX64.EFI
+          cp -f ABANTO-UNIVERSAL/target/abanto-boot/efi/BOOTAA64.EFI dist/BOOTAA64.EFI
           gzip -k -9 -c dist/abanto-universal.img > "dist/abanto-universal-${TAG}.img.gz"
           tar -czf "dist/abanto-boot-elves-3arch-${TAG}.tar.gz" \
             -C ABANTO-UNIVERSAL/target/abanto-boot \
-            abanto-kernel.akb x86_64 aarch64 riscv64 serial
+            abanto-kernel.akb efi x86_64 aarch64 riscv64 serial
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-universal-${TAG}.tar.gz" ABANTO-UNIVERSAL
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-dev-sdk-${TAG}.tar.gz" ABANTO-DEV-SDK
           tar --exclude='target' --exclude='__pycache__' -czf "dist/abanto-kernel-monorepo-${TAG}.tar.gz" ABANTO-UNIVERSAL ABANTO-DEV-SDK

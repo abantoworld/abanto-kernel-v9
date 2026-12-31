@@ -21,6 +21,7 @@ pub mod abbt;
 pub mod interrupts;
 pub mod memory_map;
 pub mod modes;
+pub mod uefi;
 
 use abanto_kernel_abi::{
     AbantoArtifact8Kind, AbantoEnvelope8, AbantoArchId, AbantoBootDescriptor, AbantoBootMode,

@@ -17,8 +17,9 @@ abanto_kernel_entry:
     /* Mask DAIF interrupts during early bring-up. */
     msr daifset, #0xF
 
-    /* Preserve boot handoff pointer in callee-saved x19. */
+    /* Preserve primary (AbantoBootDescriptor/DTB) and secondary (ABBT) pointers in callee-saved regs. */
     mov x19, x0
+    mov x20, x1
 
     /* Drop cleanly from EL2 to EL1 if firmware handed off in EL2. */
     mrs x9, CurrentEL
@@ -111,7 +112,7 @@ abanto_kernel_entry:
     ldr  x3, =__abanto_stack_top
     mov  sp, x3
     mov  x0, x19
-    mov  x1, xzr
+    mov  x1, x20
     ldr  x8, =abanto_kernel_rust_entry
     br   x8
 
