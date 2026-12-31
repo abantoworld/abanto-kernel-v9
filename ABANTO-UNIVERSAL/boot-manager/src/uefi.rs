@@ -758,10 +758,13 @@ pub const fn map_uefi_memory_kind(uefi_type: u32) -> AbantoMemoryKind {
         EFI_CONVENTIONAL_MEMORY | EFI_BOOT_SERVICES_CODE | EFI_BOOT_SERVICES_DATA => {
             AbantoMemoryKind::Usable
         }
-        EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
-        EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
-        EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
-        _ => AbantoMemoryKind::Reserved,
+        EFI_LOADER_CODE | EFI_LOADER_DATA | EFI_ACPI_RECLAIM_MEMORY => {
+            AbantoMemoryKind::BootReclaimable
+        }
+        EFI_ACPI_MEMORY_NVS | EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => {
+            AbantoMemoryKind::PlatformReserved
+        }
+        _ => AbantoMemoryKind::PlatformReserved,
     }
 }
 
@@ -875,7 +878,7 @@ mod tests {
         assert_eq!(out[0].byte_len, 32 * 4096);
         assert_eq!(out[0].kind, AbantoMemoryKind::Usable as u32);
         assert_eq!(out[1].phys_start, 0xFEC0_0000);
-        assert_eq!(out[1].kind, AbantoMemoryKind::Mmio as u32);
+        assert_eq!(out[1].kind, AbantoMemoryKind::PlatformReserved as u32);
     }
 
     #[test]

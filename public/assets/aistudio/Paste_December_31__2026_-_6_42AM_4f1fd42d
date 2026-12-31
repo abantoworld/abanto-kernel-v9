@@ -1,0 +1,348 @@
+Run set -o pipefail
+==> Verifying 3 custom bare-metal target JSON specs...
+    [OK] tools/build/targets/x86_64-abanto-none.json
+    [OK] tools/build/targets/aarch64-abanto-none.json
+    [OK] tools/build/targets/riscv64-abanto-none.json
+==> Running ABANTO-KERNEL v9.0 static, Cargo & 3-Arch QEMU verification...
+  [cargo] cargo test --workspace ...
+--- [CARGO TAIL] `cargo test --workspace` (exit 101) — last 40 lines ---
+info: component rust-src is up to date
+info: downloading 2 components
+   Compiling abanto-ipc-protocol v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/ipc-protocol)
+   Compiling abanto-kernel-abi v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/kernel-abi)
+   Compiling abanto-os-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/os-api)
+   Compiling abanto-gui-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/gui-api)
+   Compiling abanto-cli v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/cli/ABANTO-CLI)
+   Compiling abanto-os v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/os/ABANTO-OS)
+   Compiling abanto-driver-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/driver-api)
+   Compiling asutra-gui v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/gui/ASUTRA-GUI)
+   Compiling abanto-drivers v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/drivers/ABANTO-DRIVERS)
+   Compiling abanto-kernel v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/kernel/ABANTO-KERNEL)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+--- [end cargo stderr] ---
+  [cargo] cargo check-contracts-x86 ...
+  [cargo] cargo check-contracts-arm64 ...
+  [cargo] cargo check-contracts-riscv64 ...
+  [cargo] cargo check-boot-x86 ...
+--- [CARGO TAIL] `cargo check-boot-x86` (exit 101) — last 27 lines ---
+    Checking abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+--- [end cargo stderr] ---
+  [cargo] cargo check-boot-arm64 ...
+--- [CARGO TAIL] `cargo check-boot-arm64` (exit 101) — last 27 lines ---
+    Checking abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+--- [end cargo stderr] ---
+  [cargo] cargo check-boot-riscv64 ...
+--- [CARGO TAIL] `cargo check-boot-riscv64` (exit 101) — last 27 lines ---
+    Checking abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+--- [end cargo stderr] ---
+  [cargo] cargo check-kernel-x86 ...
+  [cargo] cargo check-kernel-arm64 ...
+  [cargo] cargo check-kernel-riscv64 ...
+  [cargo] cargo check -p asutra-gui --no-default-features --features backend-direct-kernel ...
+  [build] abanto-kernel --lib (x86_64, -D warnings) ...
+  [build] link abanto-kernel.akb (x86_64) ...
+  [build] link abanto-os.aos (x86_64) ...
+  [build] link asutra-gui.aui (x86_64) ...
+  [build] link hello-world.aep (x86_64) ...
+  [build] abanto-kernel --lib (aarch64, -D warnings) ...
+  [build] link abanto-kernel.akb (aarch64) ...
+  [build] link abanto-os.aos (aarch64) ...
+  [build] link asutra-gui.aui (aarch64) ...
+  [build] link hello-world.aep (aarch64) ...
+  [build] abanto-kernel --lib (riscv64, -D warnings) ...
+  [build] link abanto-kernel.akb (riscv64) ...
+  [build] link abanto-os.aos (riscv64) ...
+  [build] link asutra-gui.aui (riscv64) ...
+  [build] link hello-world.aep (riscv64) ...
+  [build] build BOOTX64.EFI (x86_64-unknown-uefi, -D warnings) ...
+--- [BOOT BUILD FAIL] build BOOTX64.EFI (x86_64-unknown-uefi, -D warnings) (exit 101) ---
+   Compiling abanto-ipc-protocol v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/ipc-protocol)
+   Compiling abanto-kernel-abi v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/kernel-abi)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+  [build] build BOOTAA64.EFI (aarch64-unknown-uefi, -D warnings) ...
+--- [BOOT BUILD FAIL] build BOOTAA64.EFI (aarch64-unknown-uefi, -D warnings) (exit 101) ---
+   Compiling abanto-ipc-protocol v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/ipc-protocol)
+   Compiling abanto-kernel-abi v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/kernel-abi)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib) due to 4 previous errors
+ABANTO-KERNEL (AK) v9.0 — Static & Architecture Audit
+============================================================
+[PASS   ] Repository Structure: 20/20 required directories present
+[PASS   ] Bare-Metal Target Specs (3 Arches): x86_64, AArch64, and RISC-V 64 target JSON specs valid
+[PASS   ] #![no_std] & Zero-Heap Policy (All Crates): 11/11 crates declare #![no_std]; 0 std:: violations; 0 alloc:: across all crates
+[PASS   ] Static Rust Delimiter Balance: 81/81 Rust source files pass delimiter balance check
+[PASS   ] Strict Independence Boundaries: 10/10 Cargo manifests satisfy Kernel/OS/GUI/CLI/Driver isolation
+[PASS   ] Original Syntax (Zero Foreign Kernel Copy): 81/81 Rust files free of Linux/POSIX/Windows/X11/Wayland identifiers
+[PASS   ] Strict abanto-kernel Naming Only: 0 legacy prefix hits across all Rust, Cargo, linker, asm, JSON, and script files
+[PASS   ] 32-Byte Envelope Contract (AKB8/AOS8/AUI8/ADM8/AEP8): All 5 canonical magics and compile-time 32-byte / 8-byte-align assertions locked
+[PASS   ] AKB8 Core Subsystems (Tier 0/1/2/4): SMP wakeup, W^X paging & CR3 isolation, Kani proofs, AFS24 GPT scan, abanto_bin, and VfsDispatch present
+[PASS   ] AOS8 Core Subsystems (Ring-3): FsClient (abanto://, usb0://), 0xAB80 Mesh, apm hot-swap, and CLI (ls/mkdir/write/cat/rm/snap/db) present
+[PASS   ] AUI8 Core Subsystems (Ring-3): Lock-free ASBC glass UI, apm GUI manager, > RUN APP launcher, and live .aep compositor present
+[PASS   ] ADM8 AFS-ULTIMA (abantofs.adm / v25): 10-subsystem AFS-ULTIMA (0xAF240001, horizon 2426, ChaCha20-Poly1305, SHA3-256 Merkle, DME2, RS(512,480)) present
+[PASS   ] Hardware Bootstrap Layer (boot-manager/): Independent #![no_std] boot planner, 32-byte ABBT handoff, 4 mode profiles, CR3/TTBR0/satp layout, and xAPIC/GIC/PLIC handoff present
+[PASS   ] Multi-Architecture Backend & W^X Linker Scripts: x86_64/AArch64/RISC-V 64 global_asm! _start, entry.S -> abanto_kernel_rust_entry, Mode 4 3-binary gate, W^X linker.ld, GDT/IDT/EL2->EL1/stvec, CR3/TTBR0/satp, xAPIC/GIC/PLIC, timers & SMP verified
+[PASS   ] Pure Kernel Boundary & Isolated ADM8 Drivers: 0 OS/GUI/device drivers inside abanto-kernel; NVMe/USB/GPU/Network/Audio/Input isolated as Ring-3 ADM8
+[PASS   ] 4-Way Isolation Runtime, AEP8 Sandbox & Mode 4 Proof: abanto_bin 4-way CR3/TTBR0/satp + IPC spawn, 32-byte AEP8 sandbox lock, and OS-free Mode 4 live .aep boot verified
+[PASS   ] Real Crypto, GF(2^8) RS(512,480) & Live Hot-Swap: RFC 8439 ChaCha20-Poly1305, FIPS 202 SHA3-256 Merkle, GF(2^8) RS(512,480)/RS(255,223), NVMe IPC, VfsDispatch swap & apm rollback verified (zero heap)
+[PASS   ] All Device Support & Driver Quarantine Flow: PCIe ECAM/ACPI/FDT/xHCI discovery, DMA/MMIO cap guard & revoke, 6 isolated Ring-3 .adm drivers, and DriverRegistry quarantine/hot-swap verified
+[PASS   ] 100% Zero-Copy Pure Hybrid Kernel Boundary: FLAG_BORROWED PageGrantTable, FastpathDoorbellTable, LockFreeSpscIndex SPSC rings across all drivers, 0 bounce/memcpy paths, and 0 Ring-0 bleed verified
+[FAIL   ] Rust Build, Unit Tests & 3-Arch Checks: cargo test --workspace (exit 101); cargo check-boot-x86 (exit 101); cargo check-boot-arm64 (exit 101); cargo check-boot-riscv64 (exit 101)
+[FAIL   ] Live Hardware / QEMU Boot: Bootable ELF link / image pack failed: build BOOTX64.EFI (x86_64-unknown-uefi, -D warnings) (exit 101); build BOOTAA64.EFI (aarch64-unknown-uefi, -D warnings) (exit 101)
+------------------------------------------------------------
+Audit result: FAIL
+ERROR: verify-phase1.py --run-cargo --run-qemu failed. Running direct Cargo diagnostics...
+--- Direct diagnostic: cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Direct diagnostic: cargo test --lib ---
+   Compiling abanto-driver-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/driver-api)
+   Compiling abanto-cli v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/cli/ABANTO-CLI)
+   Compiling asutra-gui v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/gui/ASUTRA-GUI)
+   Compiling abanto-os v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/os/ABANTO-OS)
+   Compiling abanto-kernel v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/kernel/ABANTO-KERNEL)
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:878:51
+    |
+878 |         assert_eq!(out[1].kind, AbantoMemoryKind::Mmio as u32);
+    |                                                   ^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib test) due to 5 previous errors
+warning: build failed, waiting for other jobs to finish...
+Error: Process completed with exit code 1.
+1s
+Run echo "=== Direct Cargo Failure Diagnostics ===" >&2
+=== Direct Cargo Failure Diagnostics ===
+rustc 1.103.0-nightly (86e1353db 2026-12-29)
+cargo 1.103.0-nightly (02e765c49 2026-12-25)
+--- Checking target spec: tools/build/targets/aarch64-abanto-none.json ---
+--- Checking target spec: tools/build/targets/riscv64-abanto-none.json ---
+--- Checking target spec: tools/build/targets/x86_64-abanto-none.json ---
+--- Running cargo check-contracts-x86 ---
+    Finished `dev` profile [optimized + partial debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/runner/.rustup/toolchains/nightly-2026-12-30-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+--- Running cargo test --workspace --lib ---
+   Compiling abanto-boot-manager v9.0.0-phase1 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/boot-manager)
+   Compiling abanto-gui-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/gui-api)
+   Compiling abanto-os-api v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/os-api)
+   Compiling abanto-kernel-abi v1.0.0 (/home/runner/work/abanto-kernel-v9/abanto-kernel-v9/ABANTO-UNIVERSAL/contracts/kernel-abi)
+error[E0599]: no variant, associated function, or constant named `Bootloader` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:761:64
+    |
+761 |         EFI_LOADER_CODE | EFI_LOADER_DATA => AbantoMemoryKind::Bootloader,
+    |                                                                ^^^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `FirmwareTable` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:762:76
+    |
+762 |         EFI_ACPI_RECLAIM_MEMORY | EFI_ACPI_MEMORY_NVS => AbantoMemoryKind::FirmwareTable,
+    |                                                                            ^^^^^^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:763:85
+    |
+763 |         EFI_MEMORY_MAPPED_IO | EFI_MEMORY_MAPPED_IO_PORT_SPACE => AbantoMemoryKind::Mmio,
+    |                                                                                     ^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Reserved` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:764:32
+    |
+764 |         _ => AbantoMemoryKind::Reserved,
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+error[E0599]: no variant, associated function, or constant named `Mmio` found for enum `abanto_kernel_abi::AbantoMemoryKind` in the current scope
+   --> boot-manager/src/uefi.rs:878:51
+    |
+878 |         assert_eq!(out[1].kind, AbantoMemoryKind::Mmio as u32);
+    |                                                   ^^^^ variant, associated function, or constant not found in `abanto_kernel_abi::AbantoMemoryKind`
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `abanto-boot-manager` (lib test) due to 5 previous errors
+warning: build failed, waiting for other jobs to finish...
+0s
+Run {
+=== Toolchain Versions ===
+rustc 1.103.0-nightly (86e1353db 2026-12-29)
+cargo 1.103.0-nightly (02e765c49 2026-12-25)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+-rw-r--r-- 1 root root 275928 Jan 16  2026 /usr/lib/riscv64-linux-gnu/opensbi/generic/fw_dynamic.bin
+OpenSBI fw_dynamic.bin default path active
+0s
+1s
+Run actions/upload-artifact@v4
+(node:5500) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 18 files uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:5500) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 116717
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is a10363781914c4f3c303516f6c99a494048dabab88af1fcf83244245b641db5f
+Finalizing artifact upload
+Artifact abanto-universal-ci-artifacts.zip successfully finalized. Artifact ID 18290223859
+Artifact abanto-universal-ci-artifacts has been successfully uploaded! Final size is 116717 bytes. Artifact ID is 18290223859
+Artifact download URL: https://github.com/abantoworld/abanto-kernel-v9/actions/runs/52872159475/artifacts/18290223859
+0s
+0s
+0s
+Post job cleanup.
+/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/68c380ca-9eaf-4b9c-a11e-13614ab8579e' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+/usr/bin/git config --global --add safe.directory /home/runner/work/abanto-kernel-v9/abanto-kernel-v9
+/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'co
