@@ -10,12 +10,15 @@ import {
 } from 'lucide-react';
 import {
   ARCH_MEMORY_SPECS,
+  CLI_MODES,
+  CLI_VERBS,
   DOMAIN_NODES,
   GRANT_LIFECYCLE_STEPS,
   SPSC_RINGS,
   ZERO_HEAP_GUARANTEES,
   type ArchKey,
   type BootPersonality,
+  type CliModeKey,
   type MemorySegment,
 } from '../data/memoryMap';
 import type { VerifyResponse } from '../types';
@@ -64,9 +67,15 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
   const [grantStepIndex, setGrantStepIndex] = useState(2);
   const [autoStepping, setAutoStepping] = useState(false);
   const [selection, setSelection] = useState<InspectorSelection>({ kind: 'domain', id: 'kernel' });
+  const [cliMode, setCliMode] = useState<CliModeKey>('Administrative');
+  const [cliInput, setCliInput] = useState('service storage');
 
   const archSpec = ARCH_MEMORY_SPECS[arch];
+  const isMode1 = bootMode === 'cli_mode1';
   const isMode4 = bootMode === 'direct_mode4';
+  const guiDisabled = isMode1;
+  const osDisabled = isMode4;
+  const cliDisabled = isMode4;
   const currentStep = GRANT_LIFECYCLE_STEPS[grantStepIndex];
 
   useEffect(() => {
@@ -113,6 +122,32 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
       zeroCopyPassed: zcCheck?.status === 'pass',
     };
   }, [verification]);
+
+  const cliParseResult = useMemo(() => {
+    const trimmed = cliInput.trim();
+    if (!trimmed) {
+      return { ok: false as const, error: 'EmptyInput', detail: 'Input buffer contained only ASCII whitespace.' };
+    }
+    const splitIdx = trimmed.search(/[\s\t]/);
+    const verbToken = splitIdx === -1 ? trimmed : trimmed.slice(0, splitIdx);
+    const targetToken = splitIdx === -1 ? '' : trimmed.slice(splitIdx).trim();
+    const spec = CLI_VERBS.find((v) => v.verb === verbToken);
+    if (!spec) {
+      return {
+        ok: false as const,
+        error: 'UnknownVerb',
+        detail: `Verb "${verbToken}" is not part of the 16-verb ABANTO CLI grammar.`,
+      };
+    }
+    if (!spec.allowedModes.includes(cliMode)) {
+      return {
+        ok: false as const,
+        error: 'ModeDenied',
+        detail: `CliMode::${cliMode} lacks authority for ${spec.enumName} (allowed: ${spec.allowedModes.join(', ')}).`,
+      };
+    }
+    return { ok: true as const, spec, target: targetToken };
+  }, [cliInput, cliMode]);
 
   const handleSelectArch = (next: ArchKey) => {
     setArch(next);
@@ -173,9 +208,20 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
           >
             <button
               type="button"
+              onClick={() => setBootMode('cli_mode1')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isMode1
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Mode 1 (CLI)
+            </button>
+            <button
+              type="button"
               onClick={() => setBootMode('gui_mode3')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                !isMode4
+                bootMode === 'gui_mode3'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -311,19 +357,19 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
               <path
                 d="M 304 94 C 344 94, 344 108, 396 108"
                 fill="none"
-                stroke={activeRingId === 'cmd-ring' ? '#1d4ed8' : '#2563eb'}
-                strokeWidth={activeRingId === 'cmd-ring' ? '3' : '2'}
-                strokeDasharray="6 6"
-                className={flowRunning ? 'zc-flow-active' : undefined}
+                stroke={guiDisabled ? '#cbd5e1' : activeRingId === 'cmd-ring' ? '#1d4ed8' : '#2563eb'}
+                strokeWidth={activeRingId === 'cmd-ring' && !guiDisabled ? '3' : '2'}
+                strokeDasharray={guiDisabled ? '3 5' : '6 6'}
+                className={flowRunning && !guiDisabled ? 'zc-flow-active' : undefined}
               />
               {/* AsutraInputRing: Drivers -> GUI */}
               <path
                 d="M 396 140 C 344 140, 344 128, 304 128"
                 fill="none"
-                stroke={activeRingId === 'input-ring' ? '#047857' : '#059669'}
-                strokeWidth={activeRingId === 'input-ring' ? '3' : '2'}
-                strokeDasharray="6 6"
-                className={flowRunning ? 'zc-flow-active' : undefined}
+                stroke={guiDisabled ? '#cbd5e1' : activeRingId === 'input-ring' ? '#047857' : '#059669'}
+                strokeWidth={activeRingId === 'input-ring' && !guiDisabled ? '3' : '2'}
+                strokeDasharray={guiDisabled ? '3 5' : '6 6'}
+                className={flowRunning && !guiDisabled ? 'zc-flow-active' : undefined}
               />
               {/* AsutraAudioRing: App -> Drivers */}
               <path
@@ -334,23 +380,33 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                 strokeDasharray="6 6"
                 className={flowRunning ? 'zc-flow-active' : undefined}
               />
-              {/* AsutraNetRing: Drivers -> OS (faded in Mode 4) */}
+              {/* AsutraNetRing: Drivers -> OS (routed cleanly around CLI/App; faded in Mode 4) */}
               <path
-                d="M 480 198 L 480 226 L 106 226 L 106 164"
+                d="M 480 198 L 480 248 L 22 248 L 22 106 L 30 106"
                 fill="none"
-                stroke={isMode4 ? '#cbd5e1' : activeRingId === 'net-ring' ? '#1d4ed8' : '#475569'}
-                strokeWidth={activeRingId === 'net-ring' && !isMode4 ? '3' : '1.75'}
-                strokeDasharray={isMode4 ? '3 5' : '6 6'}
-                className={flowRunning && !isMode4 ? 'zc-flow-active' : undefined}
+                stroke={osDisabled ? '#cbd5e1' : activeRingId === 'net-ring' ? '#1d4ed8' : '#475569'}
+                strokeWidth={activeRingId === 'net-ring' && !osDisabled ? '3' : '1.75'}
+                strokeDasharray={osDisabled ? '3 5' : '6 6'}
+                className={flowRunning && !osDisabled ? 'zc-flow-active' : undefined}
+              />
+              {/* IPC line between OS and Independent CLI (never touches GUI) */}
+              <line
+                x1="92"
+                y1="150"
+                x2="92"
+                y2="168"
+                stroke={cliDisabled ? '#cbd5e1' : '#334155'}
+                strokeWidth="1.75"
+                strokeDasharray={cliDisabled ? '3 4' : '4 3'}
               />
 
               {/* Doorbell control lines from Ring-0 to Ring-3 */}
               <line
-                x1="106"
+                x1="92"
                 y1="328"
-                x2="106"
-                y2="164"
-                stroke={isMode4 ? '#e2e8f0' : '#94a3b8'}
+                x2="92"
+                y2="236"
+                stroke={osDisabled ? '#e2e8f0' : '#94a3b8'}
                 strokeWidth="1.25"
                 strokeDasharray="3 4"
               />
@@ -374,49 +430,103 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                   x="30"
                   y="62"
                   width="124"
-                  height="102"
+                  height="88"
                   rx="6"
-                  fill={ringFill(activeDomainId === 'os', isMode4)}
-                  stroke={ringStroke(activeDomainId === 'os', isMode4)}
+                  fill={ringFill(activeDomainId === 'os', osDisabled)}
+                  stroke={ringStroke(activeDomainId === 'os', osDisabled)}
                   strokeWidth={activeDomainId === 'os' ? '2' : '1'}
-                  strokeDasharray={isMode4 ? '4 4' : undefined}
+                  strokeDasharray={osDisabled ? '4 4' : undefined}
                 />
                 <text
                   x="42"
-                  y="84"
+                  y="83"
                   fontSize="11"
                   fontWeight="600"
-                  fill={isMode4 ? '#94a3b8' : '#0f172a'}
+                  fill={osDisabled ? '#94a3b8' : '#0f172a'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   OS Services
                 </text>
                 <text
                   x="42"
-                  y="101"
+                  y="100"
                   fontSize="10.5"
-                  fill={isMode4 ? '#94a3b8' : '#334155'}
+                  fill={osDisabled ? '#94a3b8' : '#334155'}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   abanto-os.aos
                 </text>
                 <text
                   x="42"
-                  y="120"
+                  y="118"
                   fontSize="9.5"
-                  fill={isMode4 ? '#94a3b8' : '#64748b'}
+                  fill={osDisabled ? '#94a3b8' : '#64748b'}
                   fontFamily="JetBrains Mono, monospace"
                 >
-                  {isMode4 ? 'Unloaded (Mode 4)' : `Slot ${archSpec.slots.osPhys}`}
+                  {osDisabled ? 'Unloaded (Mode 4)' : `Slot ${archSpec.slots.osPhys}`}
                 </text>
                 <text
                   x="42"
-                  y="144"
+                  y="136"
                   fontSize="9.5"
-                  fill={isMode4 ? '#94a3b8' : '#1e40af'}
+                  fill={osDisabled ? '#94a3b8' : '#1e40af'}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   AOS8 · ASID 1
+                </text>
+              </g>
+
+              {/* Domain: CLI (abanto-cli — independent headless shell, zero GUI dependency) */}
+              <g
+                onClick={() => setSelection({ kind: 'domain', id: 'cli' })}
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelection({ kind: 'domain', id: 'cli' });
+                  }
+                }}
+              >
+                <rect
+                  x="30"
+                  y="168"
+                  width="124"
+                  height="68"
+                  rx="6"
+                  fill={ringFill(activeDomainId === 'cli', cliDisabled)}
+                  stroke={ringStroke(activeDomainId === 'cli', cliDisabled)}
+                  strokeWidth={activeDomainId === 'cli' ? '2' : '1'}
+                  strokeDasharray={cliDisabled ? '4 4' : undefined}
+                />
+                <text
+                  x="42"
+                  y="188"
+                  fontSize="11"
+                  fontWeight="600"
+                  fill={cliDisabled ? '#94a3b8' : '#0f172a'}
+                  fontFamily="Plus Jakarta Sans, sans-serif"
+                >
+                  ABANTO CLI
+                </text>
+                <text
+                  x="42"
+                  y="204"
+                  fontSize="10.5"
+                  fill={cliDisabled ? '#94a3b8' : '#334155'}
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  abanto-cli
+                </text>
+                <text
+                  x="42"
+                  y="222"
+                  fontSize="9.5"
+                  fill={cliDisabled ? '#94a3b8' : '#1e40af'}
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {cliDisabled ? 'No OS (Mode 4)' : 'No GUI · 16 verbs'}
                 </text>
               </g>
 
@@ -439,16 +549,17 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                   width="128"
                   height="88"
                   rx="6"
-                  fill={ringFill(activeDomainId === 'gui')}
-                  stroke={ringStroke(activeDomainId === 'gui')}
+                  fill={ringFill(activeDomainId === 'gui', guiDisabled)}
+                  stroke={ringStroke(activeDomainId === 'gui', guiDisabled)}
                   strokeWidth={activeDomainId === 'gui' ? '2' : '1'}
+                  strokeDasharray={guiDisabled ? '4 4' : undefined}
                 />
                 <text
                   x="188"
                   y="84"
                   fontSize="11"
                   fontWeight="600"
-                  fill="#0f172a"
+                  fill={guiDisabled ? '#94a3b8' : '#0f172a'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
                   ASUTRA GUI
@@ -457,7 +568,7 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                   x="188"
                   y="101"
                   fontSize="10.5"
-                  fill="#334155"
+                  fill={guiDisabled ? '#94a3b8' : '#334155'}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   asutra-gui.aui
@@ -466,16 +577,16 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                   x="188"
                   y="119"
                   fontSize="9.5"
-                  fill="#64748b"
+                  fill={guiDisabled ? '#94a3b8' : '#64748b'}
                   fontFamily="JetBrains Mono, monospace"
                 >
-                  Slot {archSpec.slots.guiPhys}
+                  {guiDisabled ? 'Disabled (Mode 1)' : `Slot ${archSpec.slots.guiPhys}`}
                 </text>
                 <text
                   x="188"
                   y="137"
                   fontSize="9.5"
-                  fill="#1e40af"
+                  fill={guiDisabled ? '#94a3b8' : '#1e40af'}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   AUI8 · ASID 2
@@ -731,21 +842,21 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
                 }}
               >
                 <rect
-                  x="312"
-                  y="214"
+                  x="320"
+                  y="236"
                   width="112"
-                  height="24"
+                  height="20"
                   rx="4"
-                  fill={isMode4 ? '#f8fafc' : activeRingId === 'net-ring' ? '#dbeafe' : '#ffffff'}
-                  stroke={isMode4 ? '#cbd5e1' : activeRingId === 'net-ring' ? '#1d4ed8' : '#cbd5e1'}
+                  fill={osDisabled ? '#f8fafc' : activeRingId === 'net-ring' ? '#dbeafe' : '#ffffff'}
+                  stroke={osDisabled ? '#cbd5e1' : activeRingId === 'net-ring' ? '#1d4ed8' : '#cbd5e1'}
                 />
                 <text
-                  x="368"
-                  y="229"
+                  x="376"
+                  y="249"
                   textAnchor="middle"
                   fontSize="9"
                   fontWeight="600"
-                  fill={isMode4 ? '#94a3b8' : '#1e293b'}
+                  fill={osDisabled ? '#94a3b8' : '#1e293b'}
                   fontFamily="JetBrains Mono, monospace"
                 >
                   NetRing · 32 DMA
@@ -1240,6 +1351,94 @@ export function MemoryMapTab({ verification, onOpenFile }: MemoryMapTabProps) {
               </div>
             ))}
           </dl>
+        </div>
+      </section>
+
+      {/* Independent ABANTO-CLI Grammar & Mode Gate Sandbox */}
+      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Independent ABANTO-CLI Mode Gate Tester
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Zero GUI dependency · Mirrors parse_command() from cli/ABANTO-CLI/src/command.rs
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenFile('cli/ABANTO-CLI/src/command.rs')}
+            className="text-xs font-mono text-blue-700 hover:underline self-start sm:self-auto cursor-pointer"
+          >
+            cli/ABANTO-CLI/src/command.rs
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex flex-wrap items-center p-1 bg-slate-100 rounded-lg"
+            role="group"
+            aria-label="CLI privilege mode"
+          >
+            {CLI_MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setCliMode(m)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  cliMode === m ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={cliInput}
+            onChange={(e) => setCliInput(e.target.value)}
+            placeholder="e.g. ls abanto:// or power reboot"
+            aria-label="ABANTO CLI command input"
+            className="flex-1 min-w-[220px] px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600"
+          />
+        </div>
+
+        <div className="px-4 py-3 rounded-md border border-slate-200 bg-slate-50 text-xs font-mono flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {cliParseResult.ok ? (
+            <>
+              <div className="text-emerald-800">
+                Ok(ParsedCommand {'{'} verb: AbantoVerb::{cliParseResult.spec.enumName}, target: &quot;{cliParseResult.target}&quot; {'}'})
+              </div>
+              <span className="text-slate-600 font-sans shrink-0">{cliParseResult.spec.purpose}</span>
+            </>
+          ) : (
+            <>
+              <div className="text-red-700">Err(CliError::{cliParseResult.error})</div>
+              <span className="text-slate-600 font-sans">{cliParseResult.detail}</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {CLI_VERBS.map((item) => {
+            const allowed = item.allowedModes.includes(cliMode);
+            const fullCmd = item.sampleTarget ? `${item.verb} ${item.sampleTarget}` : item.verb;
+            return (
+              <button
+                key={item.verb}
+                type="button"
+                onClick={() => setCliInput(fullCmd)}
+                className={`px-2.5 py-1 text-xs font-mono rounded border transition-colors whitespace-nowrap cursor-pointer ${
+                  allowed
+                    ? 'bg-white border-slate-200 text-slate-800 hover:border-blue-600 hover:text-blue-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-red-300 hover:text-red-700'
+                }`}
+              >
+                {item.verb}
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>

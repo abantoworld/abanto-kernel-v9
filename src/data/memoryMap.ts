@@ -1,7 +1,7 @@
 export type ArchKey = 'x86_64' | 'aarch64' | 'riscv64';
-export type BootPersonality = 'gui_mode3' | 'direct_mode4';
+export type BootPersonality = 'cli_mode1' | 'gui_mode3' | 'direct_mode4';
 
-export type ProtectionRing = 'Ring-0' | 'Ring-3 OS' | 'Ring-3 GUI' | 'Ring-3 Driver' | 'Ring-3 App';
+export type ProtectionRing = 'Ring-0' | 'Ring-3 OS' | 'Ring-3 CLI' | 'Ring-3 GUI' | 'Ring-3 Driver' | 'Ring-3 App';
 
 export interface MemorySegment {
   id: string;
@@ -500,6 +500,18 @@ export const DOMAIN_NODES: DomainNodeSpec[] = [
     sourcePath: 'os/ABANTO-OS/src/lib.rs',
   },
   {
+    id: 'cli',
+    label: 'ABANTO CLI',
+    artifact: 'abanto-cli (Headless Shell)',
+    magic: 'CLI',
+    ring: 'Ring-3 CLI',
+    asidHint: 'Isolated user domain (no GUI)',
+    rootIsolation: 'abanto-os-api + abanto-ipc-protocol only',
+    summary: 'Independent zero-heap #![no_std] verb-target command shell supporting Normal, Administrative, Recovery, Debug, and Remote privilege modes with zero GUI dependency.',
+    zeroCopyRule: 'Parses commands as zero-copy &[u8] slices (ParsedCommand) and dispatches via IPC endpoints to ABANTO-OS services.',
+    sourcePath: 'cli/ABANTO-CLI/src/command.rs',
+  },
+  {
     id: 'gui',
     label: 'ASUTRA GUI',
     artifact: 'asutra-gui.aui',
@@ -646,3 +658,35 @@ export const ZERO_HEAP_GUARANTEES = [
   { label: 'FastpathDoorbell Cap', value: '32 slots', note: 'Static fixed-size array in Ring-0 grants.rs' },
   { label: 'MMIO Grant Cap', value: '32 slots', note: 'Static fixed-size array in hal/dma.rs' },
 ];
+
+export type CliModeKey = 'Normal' | 'Administrative' | 'Recovery' | 'Debug' | 'Remote';
+
+export interface CliVerbSpec {
+  verb: string;
+  sampleTarget: string;
+  enumName: string;
+  allowedModes: CliModeKey[];
+  purpose: string;
+}
+
+export const CLI_MODES: CliModeKey[] = ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'];
+
+export const CLI_VERBS: CliVerbSpec[] = [
+  { verb: 'status', sampleTarget: '', enumName: 'Status', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'Kernel, OS, GUI, and architecture status summary' },
+  { verb: 'ls', sampleTarget: 'abanto://', enumName: 'StoreList', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'List catalog entries over abanto:// or usb0://' },
+  { verb: 'cat', sampleTarget: 'usb0://info', enumName: 'StoreRead', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'Read bytes from an AFS data stream' },
+  { verb: 'store', sampleTarget: 'snapshots', enumName: 'Store', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'Inspect AFS snapshots and journal generations' },
+  { verb: 'db', sampleTarget: 'status', enumName: 'StoreDatabase', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'Inspect or query the structured ABANTO store' },
+  { verb: 'mkdir', sampleTarget: 'abanto://docs', enumName: 'StoreMakeCatalog', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Remote'], purpose: 'Create a new AFS catalog container' },
+  { verb: 'write', sampleTarget: 'abanto://a.txt', enumName: 'StoreWrite', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Remote'], purpose: 'Write bytes to an AFS data stream' },
+  { verb: 'rm', sampleTarget: 'abanto://old', enumName: 'StoreRemove', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Remote'], purpose: 'Remove an AFS entry' },
+  { verb: 'snap', sampleTarget: 'root', enumName: 'StoreSnapshot', allowedModes: ['Normal', 'Administrative', 'Recovery', 'Remote'], purpose: 'Create or seal an immutable AFS snapshot anchor' },
+  { verb: 'diag', sampleTarget: 'tail', enumName: 'Diag', allowedModes: ['Administrative', 'Recovery', 'Debug', 'Remote'], purpose: 'Stream bounded Ring-0 recovery diagnostic entries' },
+  { verb: 'domain', sampleTarget: 'list', enumName: 'Domain', allowedModes: ['Administrative', 'Recovery', 'Remote'], purpose: 'Inspect or control isolated protection domains' },
+  { verb: 'service', sampleTarget: 'storage', enumName: 'Service', allowedModes: ['Administrative', 'Recovery', 'Remote'], purpose: 'Inspect or supervise ABANTO-OS services' },
+  { verb: 'device', sampleTarget: 'scan', enumName: 'Device', allowedModes: ['Administrative', 'Recovery', 'Remote'], purpose: 'Enumerate or quarantine isolated ADM8 drivers' },
+  { verb: 'apm', sampleTarget: 'swap aos8', enumName: 'PackageHotSwap', allowedModes: ['Administrative', 'Recovery'], purpose: 'Execute live apm hot-swap and rollback' },
+  { verb: 'recover', sampleTarget: 'verify', enumName: 'Recover', allowedModes: ['Administrative', 'Recovery'], purpose: 'Run emergency recovery verification (no GUI)' },
+  { verb: 'power', sampleTarget: 'reboot', enumName: 'Power', allowedModes: ['Administrative', 'Recovery'], purpose: 'Request controlled platform power transition' },
+];
+
