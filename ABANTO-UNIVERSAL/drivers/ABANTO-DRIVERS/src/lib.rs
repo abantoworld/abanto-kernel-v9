@@ -18,8 +18,11 @@ pub mod registry;
 pub mod rs512_480;
 
 pub use adm8_modules::{
-    register_core_adm8_modules, Adm8DriverModuleSpec, ADM8_AUDIO, ADM8_GPU, ADM8_INPUT,
-    ADM8_NETWORK, ADM8_NVME, ADM8_USB, CORE_ADM8_MODULES,
+    activate_probed_drivers, register_core_adm8_modules, Adm8DriverModuleSpec, ADM8_AFS_ULTIMA,
+    ADM8_AUDIO, ADM8_GPU, ADM8_INPUT, ADM8_NETWORK, ADM8_NVME, ADM8_POWER, ADM8_PROBE_AFS_ULTIMA,
+    ADM8_PROBE_AUDIO, ADM8_PROBE_GPU, ADM8_PROBE_INPUT, ADM8_PROBE_NETWORK, ADM8_PROBE_NVME,
+    ADM8_PROBE_POWER, ADM8_PROBE_USB, ADM8_USB, CORE_ADM8_MODULES, UNIFIED_ADM8_BUNDLE_NAME,
+    UNIFIED_ADM8_MODULES,
 };
 pub use devices::{
     AsutraAudioRing, AsutraCommandRing, AsutraInputRing, AsutraNetRing, AudioZeroCopyGrant,

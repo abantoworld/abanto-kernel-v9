@@ -11,8 +11,9 @@
 //!   -> efi_main(image_handle, system_table)
 //!   -> 1. Disable watchdog + probe GOP framebuffer (single call, no mode loops)
 //!   -> 2. Open boot volume (LoadedImage -> SimpleFileSystem)
-//!   -> 3. Direct read \ABANTO\<X64|AA64>\{KERNEL.AKB, OS.AOS, GUI.AUI, APP.AEP}
-//!         (fallback: \ABANTO\ABANTKRN.AKB Polyglot FATK+FATM container)
+//!   -> 3. Direct read single universal file per layer:
+//!         - `\BOOT\ABANTKRN.AKB` (pure Ring-0 `FATK` kernel container — 0 OS/GUI/app/drivers)
+//!         - `\ABANTO\{OS.AOS, GUI.AUI, DRIVERS.ADM, APP.AEP}` (universal `AUIR`, `0xFFFF`)
 //!   -> 4. Validate ELF64 W^X PT_LOAD segments + 32-byte AKB8/AOS8/AUI8/AEP8 envelopes
 //!   -> 5. Capture ACPI RSDP / FDT from ConfigurationTable (single pass)
 //!   -> 6. Single-pass GetMemoryMap -> normalize -> prepare_boot_plan (64B desc + 32B ABBT)
@@ -30,11 +31,12 @@ mod uefi_entry {
     use core::ptr;
 
     use abanto_boot_manager::uefi::{
-        extract_fatm_elf, inspect_elf64_image, normalize_uefi_memory_map, EfiBootServices,
-        EfiFileProtocol, EfiGraphicsOutputProtocol, EfiGuid, EfiLoadedImageProtocol,
-        EfiMemoryDescriptor, EfiSimpleFileSystemProtocol, EfiSystemTable, ParsedElf64Image,
-        UefiArchSlots, EFI_ACPI_20_TABLE_GUID, EFI_ALLOCATE_ADDRESS, EFI_ALLOCATE_ANY_PAGES,
-        EFI_ALLOCATE_MAX_ADDRESS, EFI_BUFFER_TOO_SMALL, EFI_DTB_TABLE_GUID, EFI_FILE_MODE_READ,
+        extract_auir_slice, extract_fatm_elf, inspect_elf64_image, normalize_uefi_memory_map,
+        EfiBootServices, EfiFileProtocol, EfiGraphicsOutputProtocol, EfiGuid,
+        EfiLoadedImageProtocol, EfiMemoryDescriptor, EfiSimpleFileSystemProtocol, EfiSystemTable,
+        ParsedElf64Image, UefiArchSlots, EFI_ACPI_20_TABLE_GUID, EFI_ALLOCATE_ADDRESS,
+        EFI_ALLOCATE_ANY_PAGES, EFI_ALLOCATE_MAX_ADDRESS, EFI_BUFFER_TOO_SMALL, EFI_DTB_TABLE_GUID,
+        EFI_FILE_MODE_READ,
         EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID, EFI_LOADER_CODE, EFI_LOADER_DATA,
         EFI_LOADED_IMAGE_PROTOCOL_GUID, EFI_PAGE_SIZE, EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID,
         EFI_SUCCESS,
@@ -44,7 +46,7 @@ mod uefi_entry {
         MAX_BOOT_MEMORY_REGIONS,
     };
     use abanto_kernel_abi::{
-        AbantoArtifact8Kind, AbantoBootDescriptor, AbantoBootMode, AbantoMemoryRegion,
+        AbantoArchId, AbantoArtifact8Kind, AbantoBootDescriptor, AbantoBootMode, AbantoMemoryRegion,
     };
 
     #[cfg(target_arch = "x86_64")]
@@ -54,8 +56,8 @@ mod uefi_entry {
 
     /// Max bytes read per boot binary (4 MiB slot ceiling matches `HW_SLOTS` spacing).
     const MAX_BINARY_BYTES: usize = 4 * 1024 * 1024;
-    /// Max bytes read for fallback Polyglot container (`ABANTKRN.AKB`).
-    const MAX_CONTAINER_BYTES: usize = 4 * 1024 * 1024;
+    /// Max bytes read for a single universal container (`FATK` kernel / `AUIR` 0xFFFF bundle).
+    const MAX_CONTAINER_BYTES: usize = 8 * 1024 * 1024;
     /// Static scratch buffer size for raw UEFI memory map (16 KiB).
     const RAW_MMAP_CAP: usize = 16 * 1024;
 
@@ -71,26 +73,12 @@ mod uefi_entry {
         out
     }
 
-    // Exact FAT32 8.3 paths matching `build_universal_image.py` (no slow LFN scanning needed).
-    #[cfg(target_arch = "x86_64")]
-    const PATH_KERNEL: [u16; 23] = utf16("\\ABANTO\\X64\\KERNEL.AKB");
-    #[cfg(target_arch = "x86_64")]
-    const PATH_OS: [u16; 19] = utf16("\\ABANTO\\X64\\OS.AOS");
-    #[cfg(target_arch = "x86_64")]
-    const PATH_GUI: [u16; 20] = utf16("\\ABANTO\\X64\\GUI.AUI");
-    #[cfg(target_arch = "x86_64")]
-    const PATH_APP: [u16; 20] = utf16("\\ABANTO\\X64\\APP.AEP");
-
-    #[cfg(target_arch = "aarch64")]
-    const PATH_KERNEL: [u16; 24] = utf16("\\ABANTO\\AA64\\KERNEL.AKB");
-    #[cfg(target_arch = "aarch64")]
-    const PATH_OS: [u16; 20] = utf16("\\ABANTO\\AA64\\OS.AOS");
-    #[cfg(target_arch = "aarch64")]
-    const PATH_GUI: [u16; 21] = utf16("\\ABANTO\\AA64\\GUI.AUI");
-    #[cfg(target_arch = "aarch64")]
-    const PATH_APP: [u16; 21] = utf16("\\ABANTO\\AA64\\APP.AEP");
-
-    const PATH_CONTAINER: [u16; 21] = utf16("\\ABANTO\\ABANTKRN.AKB");
+    // Single universal FAT32 8.3 file set (no per-architecture X64/AA64/RV64 directories).
+    const PATH_KERNEL_PRIMARY: [u16; 19] = utf16("\\BOOT\\ABANTKRN.AKB");
+    const PATH_CONTAINER_FALLBACK: [u16; 21] = utf16("\\ABANTO\\ABANTKRN.AKB");
+    const PATH_OS: [u16; 15] = utf16("\\ABANTO\\OS.AOS");
+    const PATH_GUI: [u16; 16] = utf16("\\ABANTO\\GUI.AUI");
+    const PATH_APP: [u16; 16] = utf16("\\ABANTO\\APP.AEP");
 
     const MSG_BANNER: [u16; 31] = utf16("[ABANTO-UEFI] v9.0 fast-boot\r\n");
     const MSG_ERR_FS: [u16; 25] = utf16("[ABANTO-UEFI] FS error\r\n");
@@ -167,6 +155,40 @@ mod uefi_entry {
         } else {
             None
         }
+    }
+
+    /// Reads a single universal `AUIR` (`0xFFFF`) artifact into `staging_addr`, validates
+    /// its CRC-32, and transfers the executing host-CPU slice into `dst_slot`.
+    fn load_universal_auir_slot(
+        root: *mut EfiFileProtocol,
+        path: &[u16],
+        staging_addr: u64,
+        dst_slot: u64,
+        arch: AbantoArchId,
+    ) -> bool {
+        let Some(len) = read_file_into(root, path, staging_addr, MAX_CONTAINER_BYTES) else {
+            return false;
+        };
+        // SAFETY: `read_file_into` populated `len` valid bytes in `staging_addr`.
+        let buf = unsafe { core::slice::from_raw_parts(staging_addr as *const u8, len) };
+        let payload = if len >= 32 && buf[0..4] == *b"AUIR" {
+            extract_auir_slice(buf, arch)
+        } else if len >= 64 && buf[0..4] == [0x7F, b'E', b'L', b'F'] {
+            Some(buf)
+        } else {
+            None
+        };
+        let Some(slice) = payload else {
+            return false;
+        };
+        if slice.is_empty() || slice.len() > MAX_BINARY_BYTES {
+            return false;
+        }
+        // SAFETY: `dst_slot` reserves `MAX_BINARY_BYTES` writable pages and `slice` is bounded.
+        unsafe {
+            transfer_bytes(slice.as_ptr(), dst_slot as *mut u8, slice.len());
+        }
+        true
     }
 
     /// Locates an ACPI 2.0 RSDP (preferred on x86_64) or Flattened Device Tree (preferred on AArch64).
@@ -460,9 +482,13 @@ mod uefi_entry {
         }
 
         // 3. Allocate fast-path staging buffers (kernel + fixed Ring-3 slots matching HW_SLOTS).
-        let Some(raw_kernel_addr) =
-            alloc_pages_buf(bs, MAX_BINARY_BYTES, EFI_LOADER_DATA, None, None)
-        else {
+        let Some(raw_kernel_addr) = alloc_pages_buf(
+            bs,
+            MAX_BINARY_BYTES,
+            EFI_LOADER_DATA,
+            None,
+            Some(ACTIVE_SLOTS.low_alloc_max_phys),
+        ) else {
             con_print(st, &MSG_ERR_KERNEL);
             return EFI_BUFFER_TOO_SMALL;
         };
@@ -491,83 +517,51 @@ mod uefi_entry {
         )
         .unwrap_or(ACTIVE_SLOTS.aep_slot_phys);
 
-        // Read 8.3 arch binaries directly into target slots (fastest path, zero extra memcpy).
-        let mut kernel_len = read_file_into(root, &PATH_KERNEL, raw_kernel_addr, MAX_BINARY_BYTES);
-        let mut os_present = read_file_into(root, &PATH_OS, aos_slot, MAX_BINARY_BYTES).is_some();
-        let mut gui_present = read_file_into(root, &PATH_GUI, aui_slot, MAX_BINARY_BYTES).is_some();
-        let mut app_present = read_file_into(root, &PATH_APP, aep_slot, MAX_BINARY_BYTES).is_some();
+        // Allocate one reusable staging buffer for universal FATK & AUIR (0xFFFF) containers.
+        let Some(staging_addr) = alloc_pages_buf(
+            bs,
+            MAX_CONTAINER_BYTES,
+            EFI_LOADER_DATA,
+            None,
+            Some(ACTIVE_SLOTS.low_alloc_max_phys),
+        ) else {
+            con_print(st, &MSG_ERR_KERNEL);
+            return EFI_BUFFER_TOO_SMALL;
+        };
 
-        // Fallback: load single Polyglot FATK+FATM container `\ABANTO\ABANTKRN.AKB`.
-        if kernel_len.is_none() {
-            if let Some(c_addr) =
-                alloc_pages_buf(bs, MAX_CONTAINER_BYTES, EFI_LOADER_DATA, None, None)
-            {
-                if let Some(c_len) =
-                    read_file_into(root, &PATH_CONTAINER, c_addr, MAX_CONTAINER_BYTES)
-                {
-                    // SAFETY: Newly read container buffer valid for `c_len` bytes.
-                    let container =
-                        unsafe { core::slice::from_raw_parts(c_addr as *const u8, c_len) };
-                    if let Some(k_slice) = extract_fatm_elf(container, ACTIVE_SLOTS.arch, *b"AKB8")
-                    {
-                        // SAFETY: Transfers extracted kernel ELF into staging buffer.
-                        unsafe {
-                            transfer_bytes(
-                                k_slice.as_ptr(),
-                                raw_kernel_addr as *mut u8,
-                                k_slice.len(),
-                            );
-                        }
-                        kernel_len = Some(k_slice.len());
+        // Load single universal kernel container `\BOOT\ABANTKRN.AKB` (fallback `\ABANTO\ABANTKRN.AKB`).
+        let mut kernel_len: Option<usize> = None;
+        let container_len = read_file_into(root, &PATH_KERNEL_PRIMARY, staging_addr, MAX_CONTAINER_BYTES)
+            .or_else(|| read_file_into(root, &PATH_CONTAINER_FALLBACK, staging_addr, MAX_CONTAINER_BYTES));
+        if let Some(c_len) = container_len {
+            // SAFETY: Newly read container buffer valid for `c_len` bytes.
+            let container = unsafe { core::slice::from_raw_parts(staging_addr as *const u8, c_len) };
+            let k_slice = if c_len >= 96 && container[0..4] == *b"FATK" {
+                extract_fatm_elf(container, ACTIVE_SLOTS.arch, *b"AKB8")
+            } else if c_len >= 64 && container[0..4] == [0x7F, b'E', b'L', b'F'] {
+                Some(container)
+            } else {
+                None
+            };
+            if let Some(slice) = k_slice {
+                if !slice.is_empty() && slice.len() <= MAX_BINARY_BYTES {
+                    // SAFETY: Transfers extracted host-CPU kernel ELF into `raw_kernel_addr`.
+                    unsafe {
+                        transfer_bytes(slice.as_ptr(), raw_kernel_addr as *mut u8, slice.len());
                     }
-                    if !os_present {
-                        if let Some(o_slice) =
-                            extract_fatm_elf(container, ACTIVE_SLOTS.arch, *b"AOS8")
-                        {
-                            // SAFETY: Transfers extracted OS ELF into fixed slot.
-                            unsafe {
-                                transfer_bytes(
-                                    o_slice.as_ptr(),
-                                    aos_slot as *mut u8,
-                                    o_slice.len(),
-                                );
-                            }
-                            os_present = true;
-                        }
-                    }
-                    if !gui_present {
-                        if let Some(g_slice) =
-                            extract_fatm_elf(container, ACTIVE_SLOTS.arch, *b"AUI8")
-                        {
-                            // SAFETY: Transfers extracted GUI ELF into fixed slot.
-                            unsafe {
-                                transfer_bytes(
-                                    g_slice.as_ptr(),
-                                    aui_slot as *mut u8,
-                                    g_slice.len(),
-                                );
-                            }
-                            gui_present = true;
-                        }
-                    }
-                    if !app_present {
-                        if let Some(a_slice) =
-                            extract_fatm_elf(container, ACTIVE_SLOTS.arch, *b"AEP8")
-                        {
-                            // SAFETY: Transfers extracted app ELF into fixed slot.
-                            unsafe {
-                                transfer_bytes(
-                                    a_slice.as_ptr(),
-                                    aep_slot as *mut u8,
-                                    a_slice.len(),
-                                );
-                            }
-                            app_present = true;
-                        }
-                    }
+                    kernel_len = Some(slice.len());
                 }
             }
         }
+
+        // Load single universal architecture-independent AUIR (0xFFFF) user-space artifacts.
+        // (`abanto-kernel.akb` is strictly pure Ring-0 — zero OS/GUI/app/driver inside it.)
+        let os_present =
+            load_universal_auir_slot(root, &PATH_OS, staging_addr, aos_slot, ACTIVE_SLOTS.arch);
+        let gui_present =
+            load_universal_auir_slot(root, &PATH_GUI, staging_addr, aui_slot, ACTIVE_SLOTS.arch);
+        let app_present =
+            load_universal_auir_slot(root, &PATH_APP, staging_addr, aep_slot, ACTIVE_SLOTS.arch);
         // SAFETY: Done reading boot files prior to ExitBootServices.
         let _ = unsafe { ((*root).close)(root) };
 

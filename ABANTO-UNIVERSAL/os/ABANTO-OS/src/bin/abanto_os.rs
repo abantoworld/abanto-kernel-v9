@@ -3,13 +3,19 @@
 // Binary: abanto-os.aos (Ring-3 Independent Operating System Image)
 
 //! Standalone `#![no_std]` Ring-3 `abanto-os.aos` ELF artifact embedding its
-//! canonical 32-byte `AOS8` envelope (`ENV8_FLAG_HEADLESS_OK | ENV8_FLAG_ISOLATED_PIE`).
+//! canonical 32-byte `AOS8` envelope (`ENV8_FLAG_HEADLESS_OK | ENV8_FLAG_ISOLATED_PIE`)
+//! and exporting the live interactive `ABANTO-CLI` console entry (`ACLI`).
 
 #![no_std]
 #![cfg_attr(target_os = "none", no_main)]
 
 #[cfg(target_os = "none")]
-use abanto_os::ServiceRegistry;
+use core::cell::UnsafeCell;
+
+#[cfg(target_os = "none")]
+use abanto_ipc_protocol::{AbantoConsoleMailbox, AbantoOsConsoleEntry};
+#[cfg(target_os = "none")]
+use abanto_os::{Ring3OsConsole, ServiceRegistry};
 
 const AOS8_ENV_BYTES: [u8; 32] = {
     let fv = 8u16.to_le_bytes();
@@ -34,6 +40,47 @@ struct Aos8Aligned([u8; 32]);
 #[no_mangle]
 #[link_section = ".abanto.env8"]
 static ABANTO_OS_ENV8: Aos8Aligned = Aos8Aligned(AOS8_ENV_BYTES);
+
+#[cfg(target_os = "none")]
+#[repr(C, align(8))]
+struct AosConsoleEntryHdr {
+    magic: [u8; 4],
+    version: u32,
+    entry: AbantoOsConsoleEntry,
+}
+
+#[cfg(target_os = "none")]
+struct StaticConsoleCell(UnsafeCell<Ring3OsConsole>);
+
+// SAFETY: Interactive Ring-3 console executes serialized single-core polls over the SPSC mailbox.
+#[cfg(target_os = "none")]
+unsafe impl Sync for StaticConsoleCell {}
+
+#[cfg(target_os = "none")]
+static OS_CONSOLE: StaticConsoleCell = StaticConsoleCell(UnsafeCell::new(Ring3OsConsole::new()));
+
+#[cfg(target_os = "none")]
+#[no_mangle]
+pub extern "C" fn abanto_os_console_entry(mailbox: *mut AbantoConsoleMailbox) -> u32 {
+    if mailbox.is_null() {
+        return 0;
+    }
+    // SAFETY: Caller supplies a valid aligned `AbantoConsoleMailbox` mapped via `FLAG_BORROWED`,
+    // and console polls are strictly serialized on the active console core.
+    let mb = unsafe { &mut *mailbox };
+    let console = unsafe { &mut *OS_CONSOLE.0.get() };
+    console.poll(mb)
+}
+
+#[cfg(target_os = "none")]
+#[used]
+#[no_mangle]
+#[link_section = ".abanto.os_entry"]
+static ABANTO_OS_CONSOLE_HDR: AosConsoleEntryHdr = AosConsoleEntryHdr {
+    magic: *b"ACLI",
+    version: 1,
+    entry: abanto_os_console_entry,
+};
 
 #[cfg(target_os = "none")]
 #[no_mangle]

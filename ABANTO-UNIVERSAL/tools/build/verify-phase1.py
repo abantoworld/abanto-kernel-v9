@@ -396,7 +396,8 @@ def build_bootable_binaries(root: Path = ROOT, verbose: bool = False) -> tuple[b
             src_akb = root / "target" / target_triple / "release" / "abanto-kernel-akb"
             shutil.copy2(src_akb, out_dir / "abanto-kernel.akb")
 
-        # 2. Link Ring-3 abanto-os.aos ELF.
+        # 2. Link Ring-3 abanto-os.aos ELF with flat identity-mapped W^X linker script.
+        os_linker_ld = root / f"os/ABANTO-OS/arch/{arch_name}/linker.ld"
         aos_err = _run_checked_step(
             [
                 "cargo",
@@ -421,6 +422,8 @@ def build_bootable_binaries(root: Path = ROOT, verbose: bool = False) -> tuple[b
                 "--",
                 "-D",
                 "warnings",
+                "-C",
+                f"link-arg=-T{os_linker_ld}",
                 *ring3_extra,
             ],
             root,
@@ -706,50 +709,143 @@ def run_qemu_checks(root: Path = ROOT, verbose: bool = False) -> tuple[bool, str
         ),
     ]
 
-    failures: list[str] = []
-    for arch_name, cmd, ok_codes in qemu_runs:
-        if verbose:
-            print(f"  [qemu] booting {arch_name} ...", flush=True)
-        log_path = serial_dir / f"{arch_name}.log"
+    def _run_interactive_qemu(
+        cmd: list[str], cwd: Path, timeout_s: float = 30.0
+    ) -> tuple[int, str, bool]:
+        import threading
+        import time
+
+        proc = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        chunks: list[bytes] = []
+        err_chunks: list[bytes] = []
+        lock = threading.Lock()
+
+        def _pump(stream: object, dst: list[bytes]) -> None:
+            read1 = getattr(stream, "read1", None) or getattr(stream, "read")
+            while True:
+                data = read1(4096)
+                if not data:
+                    break
+                with lock:
+                    dst.append(data)
+
+        t_out = threading.Thread(target=_pump, args=(proc.stdout, chunks), daemon=True)
+        t_err = threading.Thread(target=_pump, args=(proc.stderr, err_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        def _snapshot() -> str:
+            with lock:
+                return b"".join(chunks).decode("utf-8", errors="replace")
+
+        def _wait_for(needle: str, deadline: float) -> bool:
+            while time.monotonic() < deadline:
+                if needle in _snapshot():
+                    return True
+                if proc.poll() is not None:
+                    return needle in _snapshot()
+                time.sleep(0.05)
+            return needle in _snapshot()
+
+        def _send_and_expect(line: str, expected: str, deadline: float) -> bool:
+            before_len = len(_snapshot())
+            if proc.stdin is None or proc.poll() is not None:
+                return False
+            for byte in (line + "\r").encode("ascii"):
+                if proc.poll() is not None:
+                    return False
+                proc.stdin.write(bytes([byte]))
+                proc.stdin.flush()
+                time.sleep(0.002)
+            while time.monotonic() < deadline:
+                tail = _snapshot()[before_len:]
+                if expected in tail and "abanto-os> " in tail:
+                    return True
+                if proc.poll() is not None:
+                    return False
+                time.sleep(0.05)
+            return False
+
+        deadline = time.monotonic() + timeout_s
+        timed_out = False
         try:
-            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=30)
-            combined = (proc.stdout or "") + ("\n[stderr]\n" + proc.stderr if proc.stderr else "")
-            log_path.write_text(combined, encoding="utf-8")
-            required_markers = [
-                f"[ABANTO-KERNEL] bring-up arch={arch_name}",
-                f"[ABANTO-4WAY-ISOLATION] ok arch={arch_name}",
-                "[ABANTO-MODE4-DIRECT] ok os_loaded=false gui=asutra-gui.aui aep=hello-world.aep zero_copy=FLAG_BORROWED",
-                "[ABANTO-QEMU-PASS]",
-            ]
-            missing = [m for m in required_markers if m not in combined]
-            if proc.returncode not in ok_codes or missing:
-                failures.append(
-                    f"{arch_name} (rc={proc.returncode}, missing={missing})"
-                )
-                print(f"\n--- [QEMU FAIL SERIAL] {arch_name} ({log_path}) ---", file=sys.stderr)
-                for line in combined.splitlines()[-40:]:
-                    print(line, file=sys.stderr)
+            if _wait_for("abanto-os> ", deadline):
+                cli_checks = [
+                    ("help", "apm list"),
+                    ("mkdir demo", "OK mkdir abanto://demo"),
+                    ("write abanto://hi.txt hello-v9", "OK write abanto://hi.txt"),
+                    ("cat abanto://hi.txt", "hello-v9"),
+                    ("ls", "demo"),
+                    ("apm list", "abantofs.adm"),
+                    ("sysinfo", "FLAG_BORROWED=true"),
+                ]
+                for cmd_line, expect_tok in cli_checks:
+                    if not _send_and_expect(cmd_line, expect_tok, deadline):
+                        break
+                time.sleep(0.1)
             else:
-                print(f"\n=== [QEMU SERIAL PASS] {arch_name} ({log_path}) ===")
-                for line in combined.splitlines():
-                    if "[ABANTO-" in line:
-                        print(f"  {line}")
-        except subprocess.TimeoutExpired as exc:
-            out_txt = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            err_txt = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-            combined = out_txt + "\n" + err_txt
-            log_path.write_text(combined, encoding="utf-8")
-            failures.append(f"{arch_name} timed out after 30s")
-            print(f"\n--- [QEMU TIMEOUT SERIAL] {arch_name} ---", file=sys.stderr)
+                timed_out = True
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+            t_out.join(timeout=1.0)
+            t_err.join(timeout=1.0)
+
+        with lock:
+            out_text = b"".join(chunks).decode("utf-8", errors="replace")
+            err_text = b"".join(err_chunks).decode("utf-8", errors="replace")
+        combined = out_text + ("\n[stderr]\n" + err_text if err_text else "")
+        return proc.returncode or 0, combined, timed_out
+
+    failures: list[str] = []
+    for arch_name, cmd, _ok_codes in qemu_runs:
+        if verbose:
+            print(f"  [qemu] booting {arch_name} (interactive Ring-3 CLI) ...", flush=True)
+        log_path = serial_dir / f"{arch_name}.log"
+        rc, combined, timed_out = _run_interactive_qemu(cmd, root, timeout_s=30.0)
+        log_path.write_text(combined, encoding="utf-8")
+        required_markers = [
+            f"[ABANTO-KERNEL] bring-up arch={arch_name}",
+            f"[ABANTO-4WAY-ISOLATION] ok arch={arch_name}",
+            "[ABANTO-MODE4-DIRECT] ok os_loaded=false gui=asutra-gui.aui aep=hello-world.aep zero_copy=FLAG_BORROWED",
+            "[ABANTO-QEMU-PASS]",
+            "[ABANTO-OS] Ring-3 interactive console ready",
+            "abanto-os> ",
+            "OK mkdir abanto://demo",
+            "hello-v9",
+            "abantofs.adm",
+            "FLAG_BORROWED=true",
+        ]
+        missing = [m for m in required_markers if m not in combined]
+        if missing:
+            label = "timed out" if timed_out else f"rc={rc}"
+            failures.append(f"{arch_name} ({label}, missing={missing})")
+            print(f"\n--- [QEMU FAIL SERIAL] {arch_name} ({log_path}) ---", file=sys.stderr)
             for line in combined.splitlines()[-40:]:
                 print(line, file=sys.stderr)
+        else:
+            print(f"\n=== [QEMU SERIAL PASS + LIVE CLI] {arch_name} ({log_path}) ===")
+            for line in combined.splitlines():
+                if "[ABANTO-" in line or "OK mkdir" in line or "abantofs.adm" in line or "FLAG_BORROWED=true" in line:
+                    print(f"  {line}")
 
     if failures:
         return False, "FAIL", "QEMU verification failed: " + "; ".join(failures)
     return (
         True,
         "PASS",
-        "x86_64 (pc), AArch64 (cortex-a57), and RISC-V 64 (OpenSBI) linked 12 ELFs (0 warnings), packed Polyglot FATK+FATM abanto-kernel.akb + dist/abanto-universal.img, & booted live with 4-Way Isolation + OS-free Mode 4 (.aui + .aep) verified",
+        "x86_64 (pc), AArch64 (cortex-a57), and RISC-V 64 (OpenSBI) linked 12 ELFs (0 warnings), packed Polyglot FATK+FATM abanto-kernel.akb + dist/abanto-universal.img, booted live with 4-Way Isolation + Mode 4, and executed live Ring-3 ABANTO-CLI commands over zero-copy InputRing",
     )
 
 

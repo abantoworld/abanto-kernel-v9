@@ -15,7 +15,7 @@
 #![no_std]
 
 use core::mem::{align_of, size_of};
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 /// Major version of the ABANTO IPC wire protocol. Breaking changes increment this.
 pub const ABANTO_IPC_VERSION_MAJOR: u16 = 1;
@@ -59,6 +59,12 @@ pub const ABANTO_SHMEM_FLAGS_KNOWN_MASK: u32 = ABANTO_SHMEM_FLAG_READ
 
 /// Magic tag identifying a zero-copy lock-free SPSC shared ring descriptor ("SPSC").
 pub const ABANTO_SPSC_MAGIC: u32 = 0x5350_5343;
+
+/// Fixed power-of-two capacity of a zero-copy lock-free console SPSC byte ring.
+pub const ABANTO_CONSOLE_RING_CAPACITY: usize = 256;
+
+/// Magic tag identifying an [`AbantoConsoleMailbox`] handshake descriptor ("ACMB").
+pub const ABANTO_CONSOLE_MAILBOX_MAGIC: u32 = 0x424D_4341;
 
 /// Opaque identifier of a registered IPC endpoint within a protection domain.
 #[repr(transparent)]
@@ -406,6 +412,160 @@ impl LockFreeSpscIndex {
     }
 }
 
+/// Zero-heap, zero-unsafe lock-free SPSC byte ring built on [`LockFreeSpscIndex`].
+///
+/// Transfers raw serial/keyboard bytes and console output between Ring-0 hardware
+/// UART polling and Ring-3 `abanto-os.aos` with zero locks and zero bounce buffers.
+#[repr(C, align(8))]
+#[derive(Debug)]
+pub struct AbantoSpscByteRing {
+    index: LockFreeSpscIndex,
+    slots: [AtomicU8; ABANTO_CONSOLE_RING_CAPACITY],
+}
+
+impl Default for AbantoSpscByteRing {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AbantoSpscByteRing {
+    /// Creates an empty statically initialized zero-copy console byte ring.
+    pub const fn new() -> Self {
+        const ZERO_BYTE: AtomicU8 = AtomicU8::new(0);
+        Self {
+            index: LockFreeSpscIndex::new(ABANTO_CONSOLE_RING_CAPACITY),
+            slots: [ZERO_BYTE; ABANTO_CONSOLE_RING_CAPACITY],
+        }
+    }
+
+    /// Attempts to enqueue one byte without blocking. Returns `false` when full.
+    #[inline]
+    pub fn try_push_byte(&self, byte: u8) -> bool {
+        let Some((slot, next_tail)) = self.index.try_acquire_write_slot() else {
+            return false;
+        };
+        self.slots[slot].store(byte, Ordering::Relaxed);
+        let _ = self.index.commit_write(next_tail);
+        true
+    }
+
+    /// Attempts to dequeue the oldest unread byte without blocking.
+    #[inline]
+    pub fn try_pop_byte(&self) -> Option<u8> {
+        let (slot, next_head) = self.index.try_acquire_read_slot()?;
+        let byte = self.slots[slot].load(Ordering::Relaxed);
+        self.index.commit_read(next_head);
+        Some(byte)
+    }
+
+    /// Pushes as many bytes from `src` as fit, returning the count committed.
+    pub fn push_slice(&self, src: &[u8]) -> usize {
+        let mut pushed = 0usize;
+        while pushed < src.len() {
+            if !self.try_push_byte(src[pushed]) {
+                break;
+            }
+            pushed += 1;
+        }
+        pushed
+    }
+
+    /// Number of unread bytes currently queued in the ring.
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    /// Returns `true` when zero unread bytes remain.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
+    /// Cumulative lock-free producer doorbell kicks emitted by this ring.
+    #[inline]
+    pub fn doorbell_kicks(&self) -> u64 {
+        self.index.doorbell_kicks()
+    }
+}
+
+/// Shared zero-copy ABI mailbox bridging Ring-0 UART I/O and Ring-3 `abanto-os.aos` CLI.
+///
+/// Ring-0 pushes raw UART/keyboard bytes into `input_ring` and drains `tx_ring` to serial;
+/// Ring-3 executes all `ABANTO-CLI` parsing, AFS mutations, and `apm` inspection logic.
+#[repr(C, align(8))]
+#[derive(Debug)]
+pub struct AbantoConsoleMailbox {
+    /// Protocol magic (`ABANTO_CONSOLE_MAILBOX_MAGIC`).
+    pub magic: u32,
+    /// Mailbox layout version (`1`).
+    pub version: u16,
+    /// Active hardware architecture (`1=x86_64`, `2=aarch64`, `3=riscv64`).
+    pub arch_id: u16,
+    /// Active kernel page-table root physical address (`CR3`/`TTBR0`/`satp`).
+    pub root_phys: u64,
+    /// Isolated Ring-3 `abanto-os.aos` ASID.
+    pub aos_asid: u32,
+    /// Isolated Ring-3 `asutra-gui.aui` ASID.
+    pub aui_asid: u32,
+    /// Isolated Ring-3 `hello-world.aep` ASID.
+    pub aep_asid: u32,
+    /// Active boot mode tag.
+    pub boot_mode: u32,
+    /// `FLAG_BORROWED` shared-window descriptor backing this console mailbox.
+    pub granted_window: AbantoSharedWindow,
+    /// Zero-copy RX ring: Ring-0 UART/keyboard producer -> Ring-3 `abanto-os.aos` consumer.
+    pub input_ring: AbantoSpscByteRing,
+    /// Zero-copy TX ring: Ring-3 `abanto-os.aos` producer -> Ring-0 UART consumer.
+    pub tx_ring: AbantoSpscByteRing,
+    /// Number of commands executed inside Ring-3 `abanto-os.aos`.
+    pub rx_commands_handled: u64,
+    /// Reserved alignment padding (must be zero).
+    pub reserved: u64,
+}
+
+impl AbantoConsoleMailbox {
+    /// Constructs a statically initialized mailbox bound to a `FLAG_BORROWED` window.
+    pub const fn new(
+        arch_id: u16,
+        root_phys: u64,
+        aos_asid: u32,
+        aui_asid: u32,
+        aep_asid: u32,
+        boot_mode: u32,
+        granted_window: AbantoSharedWindow,
+    ) -> Self {
+        Self {
+            magic: ABANTO_CONSOLE_MAILBOX_MAGIC,
+            version: 1,
+            arch_id,
+            root_phys,
+            aos_asid,
+            aui_asid,
+            aep_asid,
+            boot_mode,
+            granted_window,
+            input_ring: AbantoSpscByteRing::new(),
+            tx_ring: AbantoSpscByteRing::new(),
+            rx_commands_handled: 0,
+            reserved: 0,
+        }
+    }
+
+    /// Validates mailbox magic, version, and backing `FLAG_BORROWED` window invariants.
+    #[inline]
+    pub const fn validate(&self) -> bool {
+        self.magic == ABANTO_CONSOLE_MAILBOX_MAGIC
+            && self.version == 1
+            && self.reserved == 0
+            && self.granted_window.is_borrowed()
+    }
+}
+
+/// Entry-point signature exported by Ring-3 `abanto-os.aos` for interactive console polling.
+pub type AbantoOsConsoleEntry = extern "C" fn(*mut AbantoConsoleMailbox) -> u32;
+
 /// Fixed 64-byte ABI header prefixed to every ABANTO IPC envelope.
 #[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -626,5 +786,39 @@ mod tests {
         assert_eq!(r0, 0);
         idx.commit_read(nh0);
         assert!(idx.is_empty());
+    }
+
+    #[test]
+    fn console_spsc_byte_ring_and_mailbox_work() {
+        let win = AbantoSharedWindow {
+            region_handle: 42,
+            byte_len: 4096,
+            offset: 0,
+            access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE | FLAG_BORROWED,
+            reserved: 0,
+        };
+        let mb = AbantoConsoleMailbox::new(1, 0x10_2000, 1, 2, 3, 1, win);
+        assert!(mb.validate());
+        assert_eq!(mb.input_ring.push_slice(b"help\n"), 5);
+        assert_eq!(mb.input_ring.len(), 5);
+        assert_eq!(mb.input_ring.doorbell_kicks(), 5);
+
+        let mut out = [0u8; 5];
+        for slot in &mut out {
+            *slot = mb.input_ring.try_pop_byte().expect("byte present");
+        }
+        assert_eq!(&out, b"help\n");
+        assert!(mb.input_ring.is_empty());
+        assert_eq!(mb.input_ring.try_pop_byte(), None);
+
+        // Verify backpressure at exact capacity (256 bytes).
+        let mut i = 0usize;
+        while i < ABANTO_CONSOLE_RING_CAPACITY {
+            assert!(mb.tx_ring.try_push_byte(i as u8));
+            i += 1;
+        }
+        assert!(!mb.tx_ring.try_push_byte(0xEE));
+        assert_eq!(mb.tx_ring.try_pop_byte(), Some(0));
+        assert!(mb.tx_ring.try_push_byte(0xEE));
     }
 }

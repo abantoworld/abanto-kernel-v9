@@ -66,14 +66,16 @@ jobs:
           restore-keys: |
             abanto-cargo-${{ runner.os }}-nightly-2026-12-30-
 
-      - name: Install QEMU (x86_64, AArch64, RISC-V 64) and OpenSBI
+      - name: Install QEMU (x86_64, AArch64, RISC-V 64), OpenSBI, OVMF & AAVMF
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             qemu-system-x86 \
             qemu-system-arm \
             qemu-system-misc \
-            opensbi
+            opensbi \
+            ovmf \
+            qemu-efi-aarch64
           if ! command -v qemu-system-riscv64 >/dev/null 2>&1; then
             sudo apt-get install -y --no-install-recommends qemu-system-riscv || true
           fi
@@ -102,6 +104,17 @@ jobs:
           set -o pipefail
           chmod +x ABANTO-UNIVERSAL/tools/build/check-on-pc.sh
           ./ABANTO-UNIVERSAL/tools/build/check-on-pc.sh 2>&1 | tee ci-artifacts/check-on-pc.log
+
+      - name: Live OVMF / AAVMF UEFI Boot Test (BOOTX64.EFI & BOOTAA64.EFI)
+        run: |
+          set -o pipefail
+          python3 ABANTO-UNIVERSAL/tools/build/test-uefi-ovmf.py 2>&1 | tee ci-artifacts/uefi-ovmf-boot.log
+
+      - name: Full-Device 3-Arch QEMU Test (SMP=4, NVMe, VirtIO-GPU, xHCI, NIC, HDA)
+        run: |
+          set -o pipefail
+          chmod +x ABANTO-UNIVERSAL/tools/build/build-universal-img.sh ABANTO-UNIVERSAL/tools/build/test-all-devices.sh
+          bash ABANTO-UNIVERSAL/tools/build/test-all-devices.sh 2>&1 | tee ci-artifacts/all-devices-qemu.log
 
       - name: Direct Cargo & rustc diagnostics on build failure
         if: failure()

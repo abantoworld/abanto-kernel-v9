@@ -13,15 +13,16 @@
 //!   envelope scanner (`inspect_elf64_image`).
 //! - Fast UEFI memory-map normalizer (`normalize_uefi_memory_map`) collapsing adjacent
 //!   compatible regions into a fixed static `[AbantoMemoryRegion; MAX_BOOT_MEMORY_REGIONS]`.
-//! - Fast Polyglot `FATK+FATM` container fallback reader (`extract_fatm_elf`) so the loader
-//!   can boot directly from `\ABANTO\ABANTKRN.AKB` when loose arch files are absent.
+//! - Fast single universal `AUIR` (`target_arch = 0xFFFF`) section extractor (`extract_auir_slice`)
+//!   and Polyglot `FATK+FATM` kernel container reader (`extract_fatm_elf`) so the loader boots
+//!   one universal file set (`\BOOT\ABANTKRN.AKB`, `\ABANTO\{OS.AOS, GUI.AUI, APP.AEP}`).
 //! - Arch-specific slot constants matching `abanto-kernel`'s `HW_SLOTS` physical layout.
 
 use core::ffi::c_void;
 
 use abanto_kernel_abi::{
-    AbantoArchId, AbantoArtifact8Kind, AbantoEnvelope8, AbantoKernelError, AbantoMemoryKind,
-    AbantoMemoryRegion, ENVELOPE8_FORMAT_VERSION, ENVELOPE8_SIZE_BYTES,
+    resolve_auir_section, AbantoArchId, AbantoArtifact8Kind, AbantoEnvelope8, AbantoKernelError,
+    AbantoMemoryKind, AbantoMemoryRegion, ENVELOPE8_FORMAT_VERSION, ENVELOPE8_SIZE_BYTES,
 };
 
 use crate::memory_map::MAX_BOOT_MEMORY_REGIONS;
@@ -684,8 +685,17 @@ pub fn find_envelope8(bytes: &[u8], expected_kind: AbantoArtifact8Kind) -> Optio
     None
 }
 
+/// Validates a single universal `AUIR` (`target_arch = 0xFFFF`) container (including CRC-32)
+/// and returns the zero-copy host-CPU slice (`NativeSlice` fast-path or `UniversalIr` section).
+pub fn extract_auir_slice(container: &[u8], arch: AbantoArchId) -> Option<&[u8]> {
+    match resolve_auir_section(container, arch as u16) {
+        Ok((_, _, slice)) => Some(slice),
+        Err(_) => None,
+    }
+}
+
 /// Extracts an embedded ELF64 slice directly from a Polyglot `FATK+FATM` container
-/// (fast fallback when `\ABANTO\<arch>\*` loose files are absent on the ESP).
+/// (`\BOOT\ABANTKRN.AKB` or fallback `\ABANTO\ABANTKRN.AKB`).
 pub fn extract_fatm_elf(
     container: &[u8],
     arch: AbantoArchId,
@@ -944,5 +954,36 @@ mod tests {
         let slice = extract_fatm_elf(&c, AbantoArchId::AArch64, *b"AKB8").expect("fatm hit");
         assert_eq!(slice, b"\x7fELF1234");
         assert_eq!(extract_fatm_elf(&c, AbantoArchId::X86_64, *b"AKB8"), None);
+    }
+
+    #[test]
+    fn extracts_host_arch_slice_from_universal_auir_0xffff() {
+        let mut buf = [0u8; 96];
+        let payload = b"\x7fELFAUIR";
+        let sec_off = 56u64;
+        let total = 64u32;
+        buf[0..4].copy_from_slice(&abanto_kernel_abi::AUIR_MAGIC);
+        buf[4..6].copy_from_slice(&abanto_kernel_abi::AUIR_FORMAT_VERSION.to_le_bytes());
+        buf[6..8].copy_from_slice(&abanto_kernel_abi::AUIR_TARGET_ARCH_UNIVERSAL.to_le_bytes());
+        buf[8..10].copy_from_slice(&2u16.to_le_bytes());
+        buf[12..16].copy_from_slice(&0x0001_0001u32.to_le_bytes());
+        buf[16..20].copy_from_slice(&1u32.to_le_bytes());
+        buf[24..28].copy_from_slice(&total.to_le_bytes());
+
+        // NativeSlice entry for AArch64 (arch_id = 2, section_kind = 2)
+        buf[32..34].copy_from_slice(&2u16.to_le_bytes());
+        buf[34..36].copy_from_slice(&2u16.to_le_bytes());
+        buf[40..48].copy_from_slice(&sec_off.to_le_bytes());
+        buf[48..56].copy_from_slice(&(payload.len() as u64).to_le_bytes());
+        buf[56..64].copy_from_slice(payload);
+        let crc = abanto_kernel_abi::auir_crc32_with_zeroed_field(&buf[..total as usize]);
+        buf[28..32].copy_from_slice(&crc.to_le_bytes());
+
+        assert_eq!(extract_auir_slice(&buf, AbantoArchId::AArch64), Some(&payload[..]));
+        assert_eq!(extract_auir_slice(&buf, AbantoArchId::X86_64), None);
+
+        let mut bad = buf;
+        bad[58] ^= 0xFF;
+        assert_eq!(extract_auir_slice(&bad, AbantoArchId::AArch64), None);
     }
 }

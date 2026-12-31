@@ -14,6 +14,7 @@
 pub mod afs;
 pub mod apkg;
 pub mod apm;
+pub mod console;
 pub mod fs_client;
 pub mod mesh;
 pub mod net;
@@ -23,6 +24,7 @@ pub use afs::{
     AfsError, AfsStore, AfsVolumeHeader, AFS_ACCESS_APPEND, AFS_ACCESS_EXEC, AFS_ACCESS_IMMUTABLE,
     AFS_ACCESS_READ, AFS_ACCESS_WRITE, MAX_AFS_NODES,
 };
+pub use console::{Ring3OsConsole, CONSOLE_LINE_MAX, CONSOLE_PROMPT, MAX_CONSOLE_ENTRIES};
 pub use apkg::{validate_package, ApkgError, APKG_FLAG_HEADLESS_OK, APKG_FLAG_REQUIRES_GUI};
 pub use apm::{
     ApmError, ApmHotSwapManager, ApmSlot, HotSwapOutcome, HotSwapPhase, ABANTOFS_APM_SLOT_ID,

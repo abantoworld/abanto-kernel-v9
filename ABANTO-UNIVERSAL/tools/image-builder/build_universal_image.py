@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""ABANTO-KERNEL (AK) v9.0 — Polyglot FATK+FATM Container & Single Universal Image Builder.
+"""ABANTO-KERNEL (AK) v9.0 — Single Universal File-per-Layer Image Builder.
 
-Produces:
-  1. Polyglot FATK + FATM `abanto-kernel.akb` container embedding x86_64, AArch64, and RISC-V 64
-     bootable Ring-0 kernels alongside their Ring-3 AOS8/AUI8/AEP8 companion ELFs.
-  2. Single universal GPT + FAT32 (ESP) + raw FATK/FATM disk image at `dist/abanto-universal.img`.
+Produces strictly ONE universal file per layer (zero duplicate arch dirs, zero scattered drivers):
+  1. `abanto-kernel.akb` (Pure Ring-0 `FATK` container at `/BOOT/ABANTKRN.AKB` + Partition 2):
+     embeds ONLY x86_64, AArch64, and RISC-V 64 kernel ELFs (0 OS, 0 GUI, 0 apps, 0 drivers).
+  2. `abanto-os.aos` (`AUIR 0xFFFF` at `/ABANTO/OS.AOS`).
+  3. `asutra-gui.aui` (`AUIR 0xFFFF` at `/ABANTO/GUI.AUI`, direct Mode 4 bootable).
+  4. `abanto-drivers.adm` (Unified `AUIR 0xFFFF` driver bundle at `/ABANTO/DRIVERS.ADM`):
+     contains all 8 isolated Ring-3 classes (NVMe/VirtIO-blk, USB xHCI/HID, GPU/GOP/VirtIO-GPU,
+     Network/e1000e/VirtIO-Net/Wi-Fi, Audio/HDA, Input, ACPI/Power, AFS-ULTIMA FS).
+  5. `hello-world.aep` (`AUIR 0xFFFF` universal app at `/ABANTO/APP.AEP`).
+  6. `dist/abanto-universal.img` (GPT + FAT32 ESP >= 65,525 clusters + Partition 2 pure `FATK`).
 """
 
 from __future__ import annotations
@@ -24,33 +30,60 @@ FATK_MAGIC = b"FATK"
 FATM_MAGIC = b"FATM"
 AKB8_MAGIC = b"AKB8"
 
+# Canonical Abanto-UIR (AUIR, target_arch = 0xFFFF) constants matching
+# `contracts/kernel-abi/src/auir.rs` byte-for-byte.
+AUIR_MAGIC = b"AUIR"
+AUIR_FORMAT_VERSION = 1
+AUIR_TARGET_ARCH_UNIVERSAL = 0xFFFF
+AUIR_HEADER_BYTES = 32
+AUIR_SECTION_ENTRY_BYTES = 24
+AUIR_FLAG_HAS_UNIVERSAL_IR = 1 << 0
+AUIR_SECTION_UNIVERSAL_IR = 1
+AUIR_SECTION_NATIVE_SLICE = 2
+AUIR_SECTION_MANIFEST = 3
+
 ARCH_SPECS = [
     ("x86_64", 1, 0x003E, 1 << 0),
     ("aarch64", 2, 0x00B7, 1 << 1),
     ("riscv64", 3, 0x00F3, 1 << 2),
 ]
 
-ARTIFACT_SPECS = [
-    ("abanto-kernel.akb", b"AKB8", 1),
-    ("abanto-os.aos", b"AOS8", 2),
-    ("asutra-gui.aui", b"AUI8", 3),
-    ("hello-world.aep", b"AEP8", 5),
+# Pure Ring-0 kernel container carries ONLY AKB8 kernels across all 3 CPU architectures.
+KERNEL_ARTIFACT_SPEC = ("abanto-kernel.akb", b"AKB8", 1)
+
+# Eight isolated Ring-3 device classes packaged inside the single universal `abanto-drivers.adm`.
+ABANTO_DRIVER_MAGIC = 0x41424E44
+_CAP_RW_MMIO_DMA_IRQ = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4) | (1 << 5)
+_CAP_DISPLAY_OWN = 1 << 6
+_CAP_INPUT_OWN = 1 << 7
+UNIFIED_ADM8_CLASSES = [
+    ("nvme", "NVMe/VirtIO-blk", 5, 0x00010001, _CAP_RW_MMIO_DMA_IRQ, 16384),
+    ("usb", "USB xHCI/HID", 7, 0x00010002, _CAP_RW_MMIO_DMA_IRQ, 16384),
+    ("gpu", "GOP/VirtIO-GPU", 1, 0x00010003, _CAP_RW_MMIO_DMA_IRQ | _CAP_DISPLAY_OWN, 32768),
+    ("network", "e1000e/VirtIO-Net/Wi-Fi", 10, 0x00010004, _CAP_RW_MMIO_DMA_IRQ, 16384),
+    ("audio", "Intel HDA/Audio DSP", 3, 0x00010005, _CAP_RW_MMIO_DMA_IRQ, 12288),
+    ("input", "HID Keyboard/Tablet/Touch", 12, 0x00010006, (1 << 0) | (1 << 3) | (1 << 5) | _CAP_INPUT_OWN, 8192),
+    ("power", "ACPI/Power/Thermal", 16, 0x00010007, (1 << 0) | (1 << 3) | (1 << 5), 8192),
+    ("afs_ultima", "AFS-ULTIMA FS (v25)", 4, 0x00010008, _CAP_RW_MMIO_DMA_IRQ, 32768),
 ]
+
+# Forbidden legacy per-arch and scattered driver directories under /ABANTO/ on the ESP.
+FORBIDDEN_ESP_DIRS = ("X64", "AA64", "RV64", "DRIVERS")
 
 
 def align_up(value: int, align: int) -> int:
     return (value + align - 1) & ~(align - 1)
 
 
-def _akb8_envelope(payload_bytes: int, seal_offset: int, seal_bytes: int) -> bytes:
-    # 32-byte AbantoEnvelope8 (magic="AKB8", ver=8, arch_mask=7, kind=1, flags=HEADLESS_OK(1), abi=(1<<16)|1)
+def _envelope8(magic: bytes, kind: int, flags: int, payload_bytes: int, seal_offset: int, seal_bytes: int) -> bytes:
+    # 32-byte AbantoEnvelope8 (ver=8, arch_mask=0x0007, abi=(1<<16)|1)
     return struct.pack(
         "<4sHHHHIQII",
-        AKB8_MAGIC,
+        magic,
         8,
         0x0007,
-        1,
-        1,
+        kind,
+        flags,
         (1 << 16) | 1,
         payload_bytes,
         seal_offset,
@@ -58,42 +91,201 @@ def _akb8_envelope(payload_bytes: int, seal_offset: int, seal_bytes: int) -> byt
     )
 
 
-def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
-    """Packs 3-arch ELFs into one Polyglot FATK + FATM `abanto-kernel.akb` container."""
-    payload_blobs: list[dict] = []
-    for arch_name, arch_id, elf_machine, arch_bit in ARCH_SPECS:
-        arch_dir = boot_root / arch_name
-        for filename, kind_magic, kind_id in ARTIFACT_SPECS:
-            fpath = arch_dir / filename
-            if not fpath.is_file():
-                raise FileNotFoundError(f"Missing bootable ELF: {fpath}")
-            data = fpath.read_bytes()
-            if len(data) < 64 or data[:4] != b"\x7fELF":
-                raise ValueError(f"Invalid ELF64 header in {fpath}")
-            e_machine = struct.unpack_from("<H", data, 18)[0]
-            if e_machine != elf_machine:
-                raise ValueError(
-                    f"ELF e_machine mismatch in {fpath}: expected 0x{elf_machine:04x}, got 0x{e_machine:04x}"
-                )
-            payload_blobs.append(
-                {
-                    "arch": arch_name,
-                    "arch_id": arch_id,
-                    "arch_bit": arch_bit,
-                    "elf_machine": elf_machine,
-                    "filename": filename,
-                    "kind_magic": kind_magic,
-                    "kind_id": kind_id,
-                    "data": data,
-                    "sha256": hashlib.sha256(data).digest(),
-                }
-            )
+def _akb8_envelope(payload_bytes: int, seal_offset: int, seal_bytes: int) -> bytes:
+    return _envelope8(AKB8_MAGIC, 1, 1, payload_bytes, seal_offset, seal_bytes)
 
-    # Layout:
+
+def build_auir_container(
+    kind_id: int,
+    arch_slices: list[tuple[int, bytes]],
+    universal_ir: bytes = b"",
+    manifest_bytes: bytes = b"",
+    abi_version: int = (1 << 16) | 1,
+) -> bytes:
+    """Packs a single universal AUIR (target_arch = 0xFFFF) container matching `auir.rs`."""
+    sections: list[tuple[int, int, bytes]] = []
+    flags = 0
+    if universal_ir:
+        sections.append((AUIR_TARGET_ARCH_UNIVERSAL, AUIR_SECTION_UNIVERSAL_IR, universal_ir))
+        flags |= AUIR_FLAG_HAS_UNIVERSAL_IR
+    if manifest_bytes:
+        sections.append((AUIR_TARGET_ARCH_UNIVERSAL, AUIR_SECTION_MANIFEST, manifest_bytes))
+    for arch_id, blob in arch_slices:
+        sections.append((arch_id, AUIR_SECTION_NATIVE_SLICE, blob))
+    if not sections:
+        raise ValueError("AUIR container requires at least one section")
+
+    cursor = AUIR_HEADER_BYTES + len(sections) * AUIR_SECTION_ENTRY_BYTES
+    entries_raw = bytearray()
+    payload_raw = bytearray()
+    for arch_id, sec_kind, blob in sections:
+        entries_raw += struct.pack("<HHIQQ", arch_id, sec_kind, 0, cursor, len(blob))
+        payload_raw += blob
+        cursor += len(blob)
+
+    total_bytes = cursor
+    hdr_zero = struct.pack(
+        "<4sHHHHIIIII",
+        AUIR_MAGIC,
+        AUIR_FORMAT_VERSION,
+        AUIR_TARGET_ARCH_UNIVERSAL,
+        kind_id,
+        flags,
+        abi_version,
+        len(sections),
+        0,
+        total_bytes,
+        0,
+    )
+    buf = bytearray(hdr_zero) + entries_raw + payload_raw
+    crc = zlib.crc32(buf) & 0xFFFFFFFF
+    struct.pack_into("<I", buf, 28, crc)
+    return bytes(buf)
+
+
+def verify_auir_container(
+    data: bytes,
+    expected_kind: int | None = None,
+    require_arches: tuple[int, ...] = (),
+) -> dict:
+    """Validates an AUIR (0xFFFF) container header, target_arch, CRC-32, and section table."""
+    if len(data) < AUIR_HEADER_BYTES:
+        raise ValueError("AUIR container too small")
+    magic, ver, target_arch, kind_id, flags, abi_ver, sec_count, reserved, total_bytes, crc = (
+        struct.unpack_from("<4sHHHHIIIII", data, 0)
+    )
+    if magic != AUIR_MAGIC:
+        raise ValueError(f"Invalid AUIR magic: {magic!r}")
+    if ver != AUIR_FORMAT_VERSION or target_arch != AUIR_TARGET_ARCH_UNIVERSAL or reserved != 0:
+        raise ValueError(
+            f"Invalid AUIR header (ver={ver}, target_arch=0x{target_arch:04x}, reserved={reserved})"
+        )
+    if kind_id < 2 or kind_id > 5 or sec_count == 0:
+        raise ValueError(f"Invalid AUIR kind/section_count (kind={kind_id}, count={sec_count})")
+    if expected_kind is not None and kind_id != expected_kind:
+        raise ValueError(f"AUIR kind mismatch: expected {expected_kind}, got {kind_id}")
+    if total_bytes > len(data) or total_bytes < AUIR_HEADER_BYTES + sec_count * AUIR_SECTION_ENTRY_BYTES:
+        raise ValueError("AUIR payload_bytes out of bounds")
+
+    bounded = bytearray(data[:total_bytes])
+    struct.pack_into("<I", bounded, 28, 0)
+    computed = zlib.crc32(bounded) & 0xFFFFFFFF
+    if computed != crc:
+        raise ValueError(f"AUIR CRC-32 mismatch (expected 0x{crc:08x}, got 0x{computed:08x})")
+
+    native_arches: set[int] = set()
+    has_universal_ir = False
+    for idx in range(sec_count):
+        e_off = AUIR_HEADER_BYTES + idx * AUIR_SECTION_ENTRY_BYTES
+        arch_id, sec_kind, sec_res, s_off, s_sz = struct.unpack_from("<HHIQQ", bounded, e_off)
+        if sec_res != 0 or s_off + s_sz > total_bytes:
+            raise ValueError(f"Invalid AUIR section entry {idx}")
+        if arch_id == AUIR_TARGET_ARCH_UNIVERSAL and sec_kind == AUIR_SECTION_UNIVERSAL_IR:
+            has_universal_ir = True
+        elif sec_kind == AUIR_SECTION_NATIVE_SLICE:
+            native_arches.add(arch_id)
+
+    missing_arches = [a for a in require_arches if a not in native_arches]
+    if missing_arches:
+        raise ValueError(f"AUIR container missing native slices for arches: {missing_arches}")
+    return {
+        "kind": kind_id,
+        "target_arch": f"0x{target_arch:04X}",
+        "flags": flags,
+        "abi_version": f"0x{abi_ver:08X}",
+        "section_count": sec_count,
+        "has_universal_ir": has_universal_ir,
+        "native_arches": sorted(native_arches),
+        "bytes": total_bytes,
+    }
+
+
+def build_unified_drivers_bundle() -> bytes:
+    """Builds the single universal `abanto-drivers.adm` (AUIR 0xFFFF) bundle carrying all 8
+    isolated Ring-3 device driver classes (selected dynamically by PCIe/ACPI/DTB/USB probing)."""
+    total_nominal = sum(item[5] for item in UNIFIED_ADM8_CLASSES)
+    bundle_env = _envelope8(b"ADM8", 4, 1 | (1 << 2), total_nominal, 32 + total_nominal, 64)
+    ir_parts = bytearray(b"UIR0" + struct.pack("<HHH", AUIR_TARGET_ARCH_UNIVERSAL, 4, len(UNIFIED_ADM8_CLASSES)))
+    manifest_records = bytearray()
+    class_index: list[dict] = []
+    for bit, (key, label, cat, dev_id, caps, nom_bytes) in enumerate(UNIFIED_ADM8_CLASSES):
+        # 32-byte AbantoDriverManifest matching `#[repr(C)]` layout in `contracts/driver-api/src/lib.rs`
+        manifest_records += struct.pack(
+            "<IHHHBBII4xQ",
+            ABANTO_DRIVER_MAGIC,
+            1,
+            1,
+            cat,
+            0,  # AbantoDriverIsolation::IsolatedDomain
+            0x07,  # ENV8_ARCH_ALL (x86_64 | aarch64 | riscv64)
+            0,
+            dev_id,
+            caps,
+        )
+        ir_parts += struct.pack("<HHI", AUIR_TARGET_ARCH_UNIVERSAL, cat, dev_id)
+        class_index.append(
+            {
+                "id": key,
+                "label": label,
+                "probe_bit": bit,
+                "category": cat,
+                "device_id": f"0x{dev_id:08x}",
+                "isolation": "IsolatedDomain",
+            }
+        )
+    meta = json.dumps(
+        {
+            "bundle": "abanto-drivers.adm",
+            "target_arch": "0xFFFF",
+            "auto_probe": ["pcie", "acpi", "dtb", "usb"],
+            "classes": class_index,
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return build_auir_container(
+        kind_id=4,
+        arch_slices=[],
+        universal_ir=bytes(ir_parts),
+        manifest_bytes=bundle_env + bytes(manifest_records) + meta,
+    )
+
+
+def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
+    """Packs ONLY the 3 pure Ring-0 kernel ELFs (`AKB8` x86_64/aarch64/riscv64) into one
+    `abanto-kernel.akb` (`FATK`) container (zero OS, GUI, app, or driver inside Ring-0)."""
+    payload_blobs: list[dict] = []
+    filename, kind_magic, kind_id = KERNEL_ARTIFACT_SPEC
+    for arch_name, arch_id, elf_machine, arch_bit in ARCH_SPECS:
+        fpath = boot_root / arch_name / filename
+        if not fpath.is_file():
+            raise FileNotFoundError(f"Missing pure Ring-0 kernel ELF: {fpath}")
+        data = fpath.read_bytes()
+        if len(data) < 64 or data[:4] != b"\x7fELF":
+            raise ValueError(f"Invalid ELF64 header in {fpath}")
+        e_machine = struct.unpack_from("<H", data, 18)[0]
+        if e_machine != elf_machine:
+            raise ValueError(
+                f"ELF e_machine mismatch in {fpath}: expected 0x{elf_machine:04x}, got 0x{e_machine:04x}"
+            )
+        payload_blobs.append(
+            {
+                "arch": arch_name,
+                "arch_id": arch_id,
+                "arch_bit": arch_bit,
+                "elf_machine": elf_machine,
+                "filename": filename,
+                "kind_magic": kind_magic,
+                "kind_id": kind_id,
+                "data": data,
+                "sha256": hashlib.sha256(data).digest(),
+            }
+        )
+
+    # Layout (Pure Ring-0 Kernel Container — ZERO OS/GUI/app/driver inside):
     # 0..64: FATK Header (64 bytes)
     # 64..96: Canonical 32-byte AKB8 AbantoEnvelope8 (ENV8_ARCH_ALL)
     # 96..288: 3 * 64-byte FATK Arch Directory entries (x86_64, aarch64, riscv64 kernels)
-    # 288..: FATM Header (32 bytes) + 12 * 64-byte FATM Artifact entries
+    # 288..: FATM Header (32 bytes) + 3 * 64-byte FATM AKB8 Kernel entries
     # Page-aligned payloads starting at PAGE_ALIGN (4096)
     fatk_header_size = 64
     akb8_env_size = 32
@@ -138,7 +330,7 @@ def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
         buf[dir_pos : dir_pos + 64] = entry
         dir_pos += 64
 
-    # Write FATM Header + 12 Artifact Entries
+    # Write FATM Header + 3 Pure Ring-0 Kernel Entries (AKB8 only)
     fatm_hdr = struct.pack(
         "<4sHHIIQ8s",
         FATM_MAGIC,
@@ -170,7 +362,7 @@ def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
     for item in payload_blobs:
         buf[item["offset"] : item["offset"] + item["size"]] = item["data"]
 
-    # Write FATK header with CRC32=0, compute CRC32 over payload region, write seal & header CRC32
+    # Write FATK header with CRC32=0, compute SHA-256 seal & header CRC32
     fatk_hdr_zero = struct.pack(
         "<4sHHIQQQI24s",
         FATK_MAGIC,
@@ -181,7 +373,7 @@ def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
         fatm_size,
         total_size,
         0,
-        b"ABANTO-FATK-FATM-V9\x00\x00\x00\x00\x00",
+        b"ABANTO-FATK-KERN-V9\x00\x00\x00\x00\x00",
     )
     buf[0:64] = fatk_hdr_zero
 
@@ -199,7 +391,7 @@ def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
         fatm_size,
         total_size,
         crc,
-        b"ABANTO-FATK-FATM-V9\x00\x00\x00\x00\x00",
+        b"ABANTO-FATK-KERN-V9\x00\x00\x00\x00\x00",
     )
     buf[0:64] = fatk_hdr_final
 
@@ -207,7 +399,7 @@ def build_polyglot_container(boot_root: Path, out_akb_path: Path) -> dict:
     out_akb_path.write_bytes(buf)
 
     manifest = {
-        "format": "Polyglot FATK+FATM",
+        "format": "Pure Ring-0 FATK Kernel Container",
         "version": 1,
         "container_path": str(out_akb_path),
         "total_bytes": total_size,
@@ -261,16 +453,23 @@ def _fat_dir_entry(short_name_11: bytes, attr: int, first_cluster: int, size: in
     )
 
 
-def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int) -> bytearray:
-    """Formats a minimal valid FAT32 EFI System Partition containing /ABANTO/... files."""
+def _build_fat32_esp(
+    files_tree: dict[str, dict[str, bytes]],
+    part_sectors: int,
+    hidden_sectors: int = 0,
+) -> bytearray:
+    """Formats a spec-compliant FAT32 EFI System Partition (>= 65,525 clusters) for UEFI/EDK2."""
     reserved_sectors = 32
     num_fats = 2
-    spc = 8  # 4096-byte clusters
-    fat_sectors = max(64, align_up((part_sectors // spc) * 4, SECTOR_SIZE) // SECTOR_SIZE)
+    # Use 512-byte clusters so even ~36 MiB ESP exceeds the mandatory 65,525-cluster FAT32 threshold.
+    spc = 1
+    fat_sectors = align_up(((part_sectors // spc) + 2) * 4, SECTOR_SIZE) // SECTOR_SIZE
     data_start_sector = reserved_sectors + num_fats * fat_sectors
     total_clusters = (part_sectors - data_start_sector) // spc
-    if total_clusters < 32:
-        raise ValueError("FAT32 ESP partition too small")
+    if total_clusters < 65525:
+        raise ValueError(
+            f"FAT32 ESP requires >= 65,525 clusters for UEFI/EDK2 compliance (got {total_clusters})"
+        )
 
     img = bytearray(part_sectors * SECTOR_SIZE)
 
@@ -288,7 +487,7 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
     struct.pack_into("<H", bpb, 22, 0)
     struct.pack_into("<H", bpb, 24, 63)
     struct.pack_into("<H", bpb, 26, 255)
-    struct.pack_into("<I", bpb, 28, 0)
+    struct.pack_into("<I", bpb, 28, hidden_sectors)
     struct.pack_into("<I", bpb, 32, part_sectors)
     struct.pack_into("<I", bpb, 36, fat_sectors)
     struct.pack_into("<H", bpb, 40, 0)
@@ -305,15 +504,6 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
     img[0:512] = bpb
     img[6 * 512 : 7 * 512] = bpb
 
-    # FSInfo sector
-    fsinfo = bytearray(512)
-    struct.pack_into("<I", fsinfo, 0, 0x41615252)
-    struct.pack_into("<I", fsinfo, 484, 0x61417272)
-    struct.pack_into("<I", fsinfo, 488, 0xFFFFFFFF)
-    struct.pack_into("<I", fsinfo, 492, 3)
-    fsinfo[510:512] = b"\x55\xAA"
-    img[512:1024] = fsinfo
-
     fat = [0] * (total_clusters + 2)
     fat[0] = 0x0FFFFFF8
     fat[1] = 0x0FFFFFFF
@@ -324,6 +514,8 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
     def alloc_chain(byte_len: int) -> int:
         nonlocal next_cluster
         needed = max(1, (byte_len + cluster_bytes - 1) // cluster_bytes)
+        if next_cluster + needed > total_clusters + 2:
+            raise ValueError("FAT32 ESP out of data clusters")
         start = next_cluster
         for i in range(needed):
             c = next_cluster + i
@@ -345,35 +537,61 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
                 break
             c = nxt
 
-    # Allocate directories: root (cluster 2), ABANTO, EFI, EFI/BOOT, and ABANTO subdirs
+    def _check_dir_fit(label: str, raw: bytearray) -> bytes:
+        if len(raw) > cluster_bytes:
+            raise ValueError(f"FAT32 directory {label} exceeds 1 cluster ({len(raw)} > {cluster_bytes})")
+        return bytes(raw)
+
+    # Allocate directories: root (cluster 2), ABANTO, BOOT (optional), EFI/BOOT (optional), ABANTO subdirs
     root_cluster = alloc_chain(cluster_bytes)
     abanto_cluster = alloc_chain(cluster_bytes)
     efi_boot_files = files_tree.get("__EFI_BOOT__", {})
     efi_cluster = alloc_chain(cluster_bytes) if efi_boot_files else 0
-    boot_cluster = alloc_chain(cluster_bytes) if efi_boot_files else 0
+    boot_efi_cluster = alloc_chain(cluster_bytes) if efi_boot_files else 0
+    root_boot_files = files_tree.get("__BOOT__", {})
+    root_boot_cluster = alloc_chain(cluster_bytes) if root_boot_files else 0
     subdir_clusters: dict[str, int] = {}
     for dname in files_tree:
-        if dname not in ("", "__EFI_BOOT__"):
+        if dname not in ("", "__EFI_BOOT__", "__BOOT__"):
             subdir_clusters[dname] = alloc_chain(cluster_bytes)
 
-    # Root directory entries -> ABANTO (and optional EFI)
+    # Root directory entries -> ABANTO (plus BOOT and optional EFI)
     root_dir = bytearray(cluster_bytes)
     root_dir[0:32] = _fat_dir_entry(b"ABANTO-ESP ", 0x08, 0, 0)
-    root_dir[32:64] = _fat_dir_entry(_dos_short_name("ABANTO"), 0x10, abanto_cluster, 0)
+    rslot = 32
+    root_dir[rslot : rslot + 32] = _fat_dir_entry(_dos_short_name("ABANTO"), 0x10, abanto_cluster, 0)
+    rslot += 32
+    if root_boot_cluster:
+        root_dir[rslot : rslot + 32] = _fat_dir_entry(_dos_short_name("BOOT"), 0x10, root_boot_cluster, 0)
+        rslot += 32
     if efi_cluster:
-        root_dir[64:96] = _fat_dir_entry(_dos_short_name("EFI"), 0x10, efi_cluster, 0)
-    write_cluster_data(root_cluster, bytes(root_dir))
+        root_dir[rslot : rslot + 32] = _fat_dir_entry(_dos_short_name("EFI"), 0x10, efi_cluster, 0)
+        rslot += 32
+    write_cluster_data(root_cluster, _check_dir_fit("/", root_dir))
+
+    # /BOOT/ABANTKRN.AKB (single universal FATK kernel container)
+    if root_boot_cluster:
+        rboot_dir = bytearray(cluster_bytes)
+        rboot_dir[0:32] = _fat_dir_entry(b".          ", 0x10, root_boot_cluster, 0)
+        rboot_dir[32:64] = _fat_dir_entry(b"..         ", 0x10, 0, 0)
+        rbslot = 64
+        for fname, fdata in root_boot_files.items():
+            fc = alloc_chain(len(fdata))
+            write_cluster_data(fc, fdata)
+            rboot_dir[rbslot : rbslot + 32] = _fat_dir_entry(_dos_short_name(fname), 0x20, fc, len(fdata))
+            rbslot += 32
+        write_cluster_data(root_boot_cluster, _check_dir_fit("/BOOT", rboot_dir))
 
     # /EFI/BOOT/{BOOTX64.EFI, BOOTAA64.EFI}
-    if efi_cluster and boot_cluster:
+    if efi_cluster and boot_efi_cluster:
         efi_dir = bytearray(cluster_bytes)
         efi_dir[0:32] = _fat_dir_entry(b".          ", 0x10, efi_cluster, 0)
         efi_dir[32:64] = _fat_dir_entry(b"..         ", 0x10, 0, 0)
-        efi_dir[64:96] = _fat_dir_entry(_dos_short_name("BOOT"), 0x10, boot_cluster, 0)
-        write_cluster_data(efi_cluster, bytes(efi_dir))
+        efi_dir[64:96] = _fat_dir_entry(_dos_short_name("BOOT"), 0x10, boot_efi_cluster, 0)
+        write_cluster_data(efi_cluster, _check_dir_fit("/EFI", efi_dir))
 
         bdir = bytearray(cluster_bytes)
-        bdir[0:32] = _fat_dir_entry(b".          ", 0x10, boot_cluster, 0)
+        bdir[0:32] = _fat_dir_entry(b".          ", 0x10, boot_efi_cluster, 0)
         bdir[32:64] = _fat_dir_entry(b"..         ", 0x10, efi_cluster, 0)
         bslot = 64
         for fname, fdata in efi_boot_files.items():
@@ -381,9 +599,9 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
             write_cluster_data(fc, fdata)
             bdir[bslot : bslot + 32] = _fat_dir_entry(_dos_short_name(fname), 0x20, fc, len(fdata))
             bslot += 32
-        write_cluster_data(boot_cluster, bytes(bdir))
+        write_cluster_data(boot_efi_cluster, _check_dir_fit("/EFI/BOOT", bdir))
 
-    # /ABANTO directory entries
+    # /ABANTO directory entries (single universal AUIR 0xFFFF files + DRIVERS subdir)
     abanto_dir = bytearray(cluster_bytes)
     abanto_dir[0:32] = _fat_dir_entry(b".          ", 0x10, abanto_cluster, 0)
     abanto_dir[32:64] = _fat_dir_entry(b"..         ", 0x10, 0, 0)
@@ -402,7 +620,7 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
             write_cluster_data(fc, fdata)
             sdir[sslot : sslot + 32] = _fat_dir_entry(_dos_short_name(fname), 0x20, fc, len(fdata))
             sslot += 32
-        write_cluster_data(dclust, bytes(sdir))
+        write_cluster_data(dclust, _check_dir_fit(f"/ABANTO/{dname}", sdir))
 
     for fname, fdata in files_tree.get("", {}).items():
         fc = alloc_chain(len(fdata))
@@ -410,7 +628,19 @@ def _build_fat32_esp(files_tree: dict[str, dict[str, bytes]], part_sectors: int)
         abanto_dir[slot : slot + 32] = _fat_dir_entry(_dos_short_name(fname), 0x20, fc, len(fdata))
         slot += 32
 
-    write_cluster_data(abanto_cluster, bytes(abanto_dir))
+    write_cluster_data(abanto_cluster, _check_dir_fit("/ABANTO", abanto_dir))
+
+    # Write primary & backup FSInfo sectors with exact free/next cluster counts
+    used_clusters = next_cluster - 2
+    free_clusters = max(0, total_clusters - used_clusters)
+    fsinfo = bytearray(512)
+    struct.pack_into("<I", fsinfo, 0, 0x41615252)
+    struct.pack_into("<I", fsinfo, 484, 0x61417272)
+    struct.pack_into("<I", fsinfo, 488, free_clusters)
+    struct.pack_into("<I", fsinfo, 492, next_cluster)
+    fsinfo[510:512] = b"\x55\xAA"
+    img[512:1024] = fsinfo
+    img[7 * 512 : 8 * 512] = fsinfo
 
     # Write both FAT copies
     fat_raw = bytearray(fat_sectors * SECTOR_SIZE)
@@ -446,31 +676,53 @@ def build_universal_image(
     out_img_path.parent.mkdir(parents=True, exist_ok=True)
     (out_img_path.parent / "abanto-kernel.akb").write_bytes(container_bytes)
 
-    efi_short_map = {
-        "x86_64": "X64",
-        "aarch64": "AA64",
-        "riscv64": "RV64",
-    }
-    artifact_short_map = {
-        "abanto-kernel.akb": "KERNEL.AKB",
-        "abanto-os.aos": "OS.AOS",
-        "asutra-gui.aui": "GUI.AUI",
-        "hello-world.aep": "APP.AEP",
-    }
+    # Build ONE universal AUIR (target_arch = 0xFFFF) file per layer:
+    #   abanto-os.aos (/ABANTO/OS.AOS), asutra-gui.aui (/ABANTO/GUI.AUI),
+    #   abanto-drivers.adm (/ABANTO/DRIVERS.ADM), hello-world.aep (/ABANTO/APP.AEP).
+    auir_artifacts: dict[str, tuple[str, bytes]] = {}
+    auir_meta: dict[str, dict] = {}
+    for filename, short_name, kind_id in (
+        ("abanto-os.aos", "OS.AOS", 2),
+        ("asutra-gui.aui", "GUI.AUI", 3),
+        ("hello-world.aep", "APP.AEP", 5),
+    ):
+        arch_slices = [
+            (arch_id, (boot_root / arch_name / filename).read_bytes())
+            for arch_name, arch_id, _, _ in ARCH_SPECS
+        ]
+        ir_stub = b"UIR0" + struct.pack("<HHI", AUIR_TARGET_ARCH_UNIVERSAL, kind_id, 0x0007)
+        auir_bytes = build_auir_container(kind_id=kind_id, arch_slices=arch_slices, universal_ir=ir_stub)
+        auir_meta[filename] = verify_auir_container(
+            auir_bytes,
+            expected_kind=kind_id,
+            require_arches=(1, 2, 3),
+        )
+        auir_artifacts[filename] = (short_name, auir_bytes)
+        (out_img_path.parent / filename).write_bytes(auir_bytes)
+
+    unified_drivers_bytes = build_unified_drivers_bundle()
+    auir_meta["abanto-drivers.adm"] = verify_auir_container(unified_drivers_bytes, expected_kind=4)
+    (out_img_path.parent / "abanto-drivers.adm").write_bytes(unified_drivers_bytes)
+
+    manifest["layout"] = "single-file-per-layer-auir-0xffff"
+    manifest["universal_auir"] = auir_meta
+    manifest["unified_driver_bundle"] = "abanto-drivers.adm"
+    manifest["driver_classes"] = [item[0] for item in UNIFIED_ADM8_CLASSES]
+    manifest_bytes = json.dumps(manifest, indent=2).encode("utf-8")
+
     files_tree: dict[str, dict[str, bytes]] = {
-        "": {
+        "__BOOT__": {
             "ABANTKRN.AKB": container_bytes,
-            "MANIFEST.JSN": json.dumps(manifest, indent=2).encode("utf-8"),
-        }
+        },
+        "": {
+            "OS.AOS": auir_artifacts["abanto-os.aos"][1],
+            "GUI.AUI": auir_artifacts["asutra-gui.aui"][1],
+            "DRIVERS.ADM": unified_drivers_bytes,
+            "APP.AEP": auir_artifacts["hello-world.aep"][1],
+            "MANIFEST.JSN": manifest_bytes,
+        },
     }
-    total_payload_bytes = len(container_bytes) + len(files_tree[""]["MANIFEST.JSN"])
-    for arch_name, _, _, _ in ARCH_SPECS:
-        short_dir = efi_short_map[arch_name]
-        files_tree[short_dir] = {}
-        for filename, _, _ in ARTIFACT_SPECS:
-            data = (boot_root / arch_name / filename).read_bytes()
-            files_tree[short_dir][artifact_short_map[filename]] = data
-            total_payload_bytes += len(data)
+    total_payload_bytes = len(container_bytes) + sum(len(v) for v in files_tree[""].values())
 
     # Embed native UEFI fast-bootloaders (/EFI/BOOT/BOOTX64.EFI, BOOTAA64.EFI) when built.
     efi_boot_dir = boot_root / "efi"
@@ -488,8 +740,8 @@ def build_universal_image(
         manifest["uefi_loaders"] = sorted(efi_entries.keys())
         files_tree[""]["MANIFEST.JSN"] = json.dumps(manifest, indent=2).encode("utf-8")
 
-    # Size ESP partition generously to hold all payloads + FAT32 metadata
-    esp_bytes = align_up(total_payload_bytes + 4 * 1024 * 1024, 1024 * 1024)
+    # Size ESP partition >= 36 MiB so spc=1 always yields >= 65,525 FAT32 clusters (UEFI/EDK2 spec).
+    esp_bytes = max(36 * 1024 * 1024, align_up(total_payload_bytes + 4 * 1024 * 1024, 1024 * 1024))
     esp_sectors = esp_bytes // SECTOR_SIZE
     raw_part_bytes = align_up(len(container_bytes) + 512 * 1024, 1024 * 1024)
     raw_part_sectors = raw_part_bytes // SECTOR_SIZE
@@ -516,7 +768,7 @@ def build_universal_image(
     disk[510:512] = b"\x55\xAA"
 
     # Partition 1: FAT32 ESP
-    esp_img = _build_fat32_esp(files_tree, esp_sectors)
+    esp_img = _build_fat32_esp(files_tree, esp_sectors, hidden_sectors=p1_start)
     disk[p1_start * SECTOR_SIZE : (p1_end + 1) * SECTOR_SIZE] = esp_img
 
     # Partition 2: Raw Polyglot FATK+FATM container
@@ -546,7 +798,7 @@ def build_universal_image(
         p2_start,
         p2_end,
         0,
-        _utf16_name_72("ABANTO-FATK-FATM"),
+        _utf16_name_72("ABANTO-FATK-KERN"),
     )
     entries_crc = zlib.crc32(entries) & 0xFFFFFFFF
 
@@ -596,8 +848,72 @@ def build_universal_image(
     return manifest
 
 
+def _walk_fat32_esp(disk: bytes, p1_start: int) -> tuple[dict[str, bytes], set[str]]:
+    """Walks a FAT32 ESP partition and returns a dict mapping `/PATH/FILE` -> exact bytes."""
+    base = p1_start * SECTOR_SIZE
+    bpb = disk[base : base + 512]
+    bps = struct.unpack_from("<H", bpb, 11)[0]
+    spc = bpb[13]
+    res = struct.unpack_from("<H", bpb, 14)[0]
+    nfats = bpb[16]
+    fatsz = struct.unpack_from("<I", bpb, 36)[0]
+    root_cluster = struct.unpack_from("<I", bpb, 44)[0]
+    fat_off = base + res * bps
+    data_off = base + (res + nfats * fatsz) * bps
+    cluster_bytes = bps * spc
+
+    def read_chain(start_cluster: int, max_len: int | None = None) -> bytes:
+        out = bytearray()
+        c = start_cluster
+        seen: set[int] = set()
+        while 2 <= c < 0x0FFFFFF8 and c not in seen:
+            seen.add(c)
+            off = data_off + (c - 2) * cluster_bytes
+            out += disk[off : off + cluster_bytes]
+            if max_len is not None and len(out) >= max_len:
+                return bytes(out[:max_len])
+            c = struct.unpack_from("<I", disk, fat_off + c * 4)[0] & 0x0FFFFFFF
+        return bytes(out[:max_len]) if max_len is not None else bytes(out)
+
+    def format_83(raw11: bytes) -> str:
+        stem = raw11[0:8].decode("ascii", errors="ignore").rstrip()
+        ext = raw11[8:11].decode("ascii", errors="ignore").rstrip()
+        return f"{stem}.{ext}" if ext else stem
+
+    files: dict[str, bytes] = {}
+    dirs_seen: set[str] = set()
+
+    def scan_dir(cluster: int, prefix: str) -> None:
+        raw = read_chain(cluster)
+        for pos in range(0, len(raw), 32):
+            ent = raw[pos : pos + 32]
+            if len(ent) < 32 or ent[0] == 0x00:
+                break
+            if ent[0] == 0xE5:
+                continue
+            attr = ent[11]
+            if attr & 0x08:  # volume label / LFN
+                continue
+            name = format_83(ent[0:11])
+            if name in (".", ".."):
+                continue
+            hi = struct.unpack_from("<H", ent, 20)[0]
+            lo = struct.unpack_from("<H", ent, 26)[0]
+            fc = (hi << 16) | lo
+            size = struct.unpack_from("<I", ent, 28)[0]
+            full = f"{prefix}/{name}"
+            if attr & 0x10:
+                dirs_seen.add(full)
+                scan_dir(fc, full)
+            else:
+                files[full] = read_chain(fc, size)
+
+    scan_dir(root_cluster, "")
+    return files, dirs_seen
+
+
 def verify_universal_image(img_path: Path, container_path: Path | None = None) -> dict:
-    """Validates MBR, Primary/Backup GPT CRC32s, FAT32 ESP, and Polyglot FATK+FATM container."""
+    """Validates MBR, GPT CRC32s, FAT32 ESP (>=65,525 clusters), single universal file set, and FATK/AUIR."""
     disk = img_path.read_bytes()
     if len(disk) < 4096 * SECTOR_SIZE:
         raise ValueError("Image too small")
@@ -622,10 +938,18 @@ def verify_universal_image(img_path: Path, container_path: Path | None = None) -
     p2_start = struct.unpack_from("<Q", entries, 128 + 32)[0]
     p2_end = struct.unpack_from("<Q", entries, 128 + 40)[0]
 
-    # Verify FAT32 BPB on Partition 1
+    # Verify FAT32 BPB & strict >= 65,525 cluster count on Partition 1
     esp = disk[p1_start * SECTOR_SIZE : (p1_start + 1) * SECTOR_SIZE]
     if esp[510:512] != b"\x55\xAA" or esp[82:90] != b"FAT32   ":
         raise ValueError("Partition 1 is not a valid FAT32 ESP")
+    esp_spc = esp[13]
+    esp_res = struct.unpack_from("<H", esp, 14)[0]
+    esp_nfats = esp[16]
+    esp_totsec = struct.unpack_from("<I", esp, 32)[0]
+    esp_fatsz = struct.unpack_from("<I", esp, 36)[0]
+    esp_clusters = (esp_totsec - (esp_res + esp_nfats * esp_fatsz)) // esp_spc
+    if esp_clusters < 65525:
+        raise ValueError(f"Partition 1 FAT32 has only {esp_clusters} clusters (< 65,525 UEFI requirement)")
 
     # Verify Polyglot FATK + FATM container on Partition 2
     p2_slice = disk[p2_start * SECTOR_SIZE : (p2_end + 1) * SECTOR_SIZE]
@@ -648,8 +972,10 @@ def verify_universal_image(img_path: Path, container_path: Path | None = None) -
         raise ValueError("Missing FATM manifest header")
 
     fatm_count = struct.unpack_from("<H", container, fatm_off + 6)[0]
-    if fatm_count != 12:
-        raise ValueError(f"Expected 12 FATM artifacts (3 arches x 4 binaries), got {fatm_count}")
+    if fatm_count != 3:
+        raise ValueError(
+            f"Pure Ring-0 FATK kernel must contain exactly 3 AKB8 kernels (x86_64/aarch64/riscv64), got {fatm_count}"
+        )
 
     arches_found = set()
     for i in range(fatm_count):
@@ -657,22 +983,75 @@ def verify_universal_image(img_path: Path, container_path: Path | None = None) -
         kmagic, arch_id, elf_mach, off, sz, sha_expected = struct.unpack_from(
             "<4sHHQQ32s", container, e_off
         )
+        if kmagic != AKB8_MAGIC:
+            raise ValueError(
+                f"Pure Ring-0 kernel violation: non-AKB8 entry {kmagic!r} inside abanto-kernel.akb"
+            )
         blob = bytes(container[off : off + sz])
         if blob[:4] != b"\x7fELF" or struct.unpack_from("<H", blob, 18)[0] != elf_mach:
             raise ValueError(f"Invalid embedded ELF in FATM entry {i}")
         if hashlib.sha256(blob).digest() != sha_expected:
             raise ValueError(f"SHA-256 mismatch in FATM entry {i}")
-        arches_found.add((arch_id, kmagic.decode("ascii")))
+        arches_found.add(arch_id)
+    if arches_found != {1, 2, 3}:
+        raise ValueError(f"FATK kernel missing architectures: found {sorted(arches_found)}")
 
     if container_path is not None and container_path.is_file():
         if container_path.read_bytes() != p2_slice[:total_sz]:
             raise ValueError("Standalone abanto-kernel.akb differs from Partition 2")
 
+    # Walk Partition 1 FAT32 ESP and enforce strictly ONE universal file per layer
+    esp_files, esp_dirs = _walk_fat32_esp(disk, p1_start)
+    for forbidden in FORBIDDEN_ESP_DIRS:
+        fdir = f"/ABANTO/{forbidden}"
+        if fdir in esp_dirs or any(p.startswith(fdir + "/") for p in esp_files):
+            raise ValueError(f"Forbidden split directory present on ESP: {fdir}/")
+
+    boot_akb = esp_files.get("/BOOT/ABANTKRN.AKB")
+    if boot_akb is None or boot_akb != bytes(p2_slice[:total_sz]):
+        raise ValueError("ESP /BOOT/ABANTKRN.AKB missing or differs from Partition 2 FATK container")
+
+    auir_checks = (
+        ("/ABANTO/OS.AOS", "abanto-os.aos", 2, (1, 2, 3)),
+        ("/ABANTO/GUI.AUI", "asutra-gui.aui", 3, (1, 2, 3)),
+        ("/ABANTO/DRIVERS.ADM", "abanto-drivers.adm", 4, ()),
+        ("/ABANTO/APP.AEP", "hello-world.aep", 5, (1, 2, 3)),
+    )
+    for esp_path, dist_name, kind_id, req_arches in auir_checks:
+        blob = esp_files.get(esp_path)
+        if blob is None:
+            raise ValueError(f"Missing single universal AUIR file on ESP: {esp_path}")
+        verify_auir_container(blob, expected_kind=kind_id, require_arches=req_arches)
+        dist_file = img_path.parent / dist_name
+        if dist_file.is_file() and dist_file.read_bytes() != blob:
+            raise ValueError(f"Standalone {dist_file} differs from ESP {esp_path}")
+
+    adm_files = sorted(p for p in esp_files if p.endswith(".ADM"))
+    if adm_files != ["/ABANTO/DRIVERS.ADM"]:
+        raise ValueError(f"Expected strictly one .ADM bundle (/ABANTO/DRIVERS.ADM), found {adm_files}")
+
+    # Verify all 8 isolated Ring-3 device driver classes are embedded in /ABANTO/DRIVERS.ADM
+    drv_blob = esp_files["/ABANTO/DRIVERS.ADM"]
+    drv_ir_off, drv_ir_sz = struct.unpack_from("<QQ", drv_blob, 32 + 8)
+    drv_ir = drv_blob[drv_ir_off : drv_ir_off + drv_ir_sz]
+    drv_cls_count = struct.unpack_from("<H", drv_ir, 8)[0] if drv_ir[:4] == b"UIR0" else 0
+    if drv_cls_count != len(UNIFIED_ADM8_CLASSES):
+        raise ValueError(
+            f"abanto-drivers.adm expected {len(UNIFIED_ADM8_CLASSES)} driver classes, got {drv_cls_count}"
+        )
+
     return {
         "verified": True,
+        "layout": "single-file-per-layer-auir-0xffff",
         "image_bytes": len(disk),
+        "esp_clusters": esp_clusters,
+        "esp_files": sorted(esp_files.keys()),
         "container_bytes": total_sz,
-        "fatm_artifacts": fatm_count,
+        "fatm_kernels_only": fatm_count,
+        "unified_driver_bundle": "/ABANTO/DRIVERS.ADM",
+        "driver_classes_in_bundle": drv_cls_count,
+        "duplicate_arch_dirs": 0,
+        "scattered_adm_files": 0,
         "arches_verified": 3,
     }
 

@@ -12,6 +12,7 @@
 #![no_std]
 
 pub mod aep8;
+pub mod auir;
 pub mod envelope8;
 
 use core::mem::{align_of, size_of};
@@ -20,6 +21,11 @@ pub use abanto_ipc_protocol::{
     AbantoCapToken, AbantoDoorbellId, AbantoEndpointId, AbantoIpcHeader, AbantoSharedWindow,
     AbantoSpscRingDesc, ABANTO_SHMEM_FLAG_BORROWED, ABANTO_SHMEM_FLAG_READ,
     ABANTO_SHMEM_FLAG_TRANSFER, ABANTO_SHMEM_FLAG_WRITE, FLAG_BORROWED,
+};
+pub use auir::{
+    auir_crc32_with_zeroed_field, resolve_auir_section, AuirHeader, AuirSectionEntry,
+    AuirSectionKind, AUIR_FLAG_HAS_UNIVERSAL_IR, AUIR_FORMAT_VERSION, AUIR_HEADER_BYTES,
+    AUIR_MAGIC, AUIR_SECTION_ENTRY_BYTES, AUIR_TARGET_ARCH_UNIVERSAL,
 };
 pub use aep8::{
     Aep8SandboxManifest, AEP8_ALLOWED_CAP_MASK, AEP8_FLAG_DIRECT_GUI_OK, AEP8_FLAG_EPHEMERAL,

@@ -138,7 +138,30 @@ pub const ADM8_INPUT: Adm8DriverModuleSpec = make_adm8_spec(
     8_192,
 );
 
-/// All six canonical isolated Ring-3 hardware driver modules (`*.adm` / `ADM8`).
+/// Isolated Ring-3 ACPI / platform power & thermal management driver (`power` in `abanto-drivers.adm`).
+pub const ADM8_POWER: Adm8DriverModuleSpec = make_adm8_spec(
+    "abanto-drivers.adm#power",
+    AbantoDriverCategory::PowerManagement,
+    0x0000_0000,
+    0x0001_0007,
+    AbantoCapRights::READ.0 | AbantoCapRights::MMIO_MAP.0 | AbantoCapRights::IRQ_BIND.0,
+    8_192,
+);
+
+/// Isolated Ring-3 AFS-ULTIMA filesystem driver (`afs_ultima` in `abanto-drivers.adm`).
+pub const ADM8_AFS_ULTIMA: Adm8DriverModuleSpec = make_adm8_spec(
+    "abanto-drivers.adm#afs_ultima",
+    AbantoDriverCategory::Storage,
+    0x0000_0000,
+    0x0001_0008,
+    CAP_DMA_MMIO_IRQ,
+    32_768,
+);
+
+/// Canonical single universal driver bundle filename packed on disk (`AUIR 0xFFFF`).
+pub const UNIFIED_ADM8_BUNDLE_NAME: &str = "abanto-drivers.adm";
+
+/// Six canonical hardware driver classes (kept for core hardware supervisor checks).
 pub const CORE_ADM8_MODULES: [Adm8DriverModuleSpec; 6] = [
     ADM8_NVME,
     ADM8_USB,
@@ -148,7 +171,32 @@ pub const CORE_ADM8_MODULES: [Adm8DriverModuleSpec; 6] = [
     ADM8_INPUT,
 ];
 
-/// Registers all six isolated Ring-3 hardware driver descriptors into `registry`
+/// All eight isolated Ring-3 device classes packaged inside the single universal
+/// `abanto-drivers.adm` (`AUIR 0xFFFF`) bundle:
+/// NVMe/VirtIO-blk, USB xHCI/HID, GPU/GOP/VirtIO-GPU, Network/e1000e/VirtIO-Net/Wi-Fi,
+/// Audio/HDA, Input, ACPI/Power, and AFS-ULTIMA FS.
+pub const UNIFIED_ADM8_MODULES: [Adm8DriverModuleSpec; 8] = [
+    ADM8_NVME,
+    ADM8_USB,
+    ADM8_GPU,
+    ADM8_NETWORK,
+    ADM8_AUDIO,
+    ADM8_INPUT,
+    ADM8_POWER,
+    ADM8_AFS_ULTIMA,
+];
+
+/// Hardware auto-probe bitmask flags used to activate only matching classes from `abanto-drivers.adm`.
+pub const ADM8_PROBE_NVME: u16 = 1 << 0;
+pub const ADM8_PROBE_USB: u16 = 1 << 1;
+pub const ADM8_PROBE_GPU: u16 = 1 << 2;
+pub const ADM8_PROBE_NETWORK: u16 = 1 << 3;
+pub const ADM8_PROBE_AUDIO: u16 = 1 << 4;
+pub const ADM8_PROBE_INPUT: u16 = 1 << 5;
+pub const ADM8_PROBE_POWER: u16 = 1 << 6;
+pub const ADM8_PROBE_AFS_ULTIMA: u16 = 1 << 7;
+
+/// Registers all six core hardware driver descriptors into `registry`
 /// starting at endpoint ID `base_endpoint_id` (must be non-zero).
 pub fn register_core_adm8_modules(
     registry: &mut DriverRegistry,
@@ -166,6 +214,29 @@ pub fn register_core_adm8_modules(
     Ok(CORE_ADM8_MODULES.len())
 }
 
+/// Auto-activates ONLY the Ring-3 isolated driver domains from the single universal
+/// `abanto-drivers.adm` bundle whose hardware class matched PCIe/ACPI/DTB/USB probing.
+pub fn activate_probed_drivers(
+    registry: &mut DriverRegistry,
+    probed_mask: u16,
+    base_endpoint_id: u64,
+) -> Result<usize, DriverRegistryError> {
+    if base_endpoint_id == 0 {
+        return Err(DriverRegistryError::InvalidEndpoint);
+    }
+    let mut activated = 0usize;
+    let mut i = 0usize;
+    while i < UNIFIED_ADM8_MODULES.len() {
+        if (probed_mask & (1u16 << i)) != 0 {
+            let ep = abanto_ipc_protocol::AbantoEndpointId(base_endpoint_id.saturating_add(i as u64));
+            let _slot = registry.register(UNIFIED_ADM8_MODULES[i].manifest, ep)?;
+            activated += 1;
+        }
+        i += 1;
+    }
+    Ok(activated)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,6 +251,19 @@ mod tests {
             assert_eq!(spec.envelope.validate(total), Ok(AbantoArtifact8Kind::DriverAdm8));
             assert_eq!(spec.manifest.isolation, AbantoDriverIsolation::IsolatedDomain as u8);
             assert!(spec.artifact_name.ends_with(".adm"));
+        }
+    }
+
+    #[test]
+    fn unified_abanto_drivers_bundle_auto_activates_only_probed_hardware() {
+        let mut reg = DriverRegistry::new();
+        let mask = ADM8_PROBE_NVME | ADM8_PROBE_GPU | ADM8_PROBE_USB | ADM8_PROBE_AFS_ULTIMA;
+        assert_eq!(activate_probed_drivers(&mut reg, mask, 200), Ok(4));
+        assert_eq!(UNIFIED_ADM8_BUNDLE_NAME, "abanto-drivers.adm");
+        for spec in UNIFIED_ADM8_MODULES {
+            let total = 32 + spec.envelope.payload_bytes + 64;
+            assert_eq!(spec.envelope.validate(total), Ok(AbantoArtifact8Kind::DriverAdm8));
+            assert_eq!(spec.manifest.isolation, AbantoDriverIsolation::IsolatedDomain as u8);
         }
     }
 }

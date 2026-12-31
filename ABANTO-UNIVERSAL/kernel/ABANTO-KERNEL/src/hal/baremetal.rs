@@ -112,10 +112,14 @@ pub fn scan_loaded_elf_envelope(
 mod hw {
     use core::arch::asm;
 
-    use abanto_ipc_protocol::{ABANTO_SHMEM_FLAG_READ, ABANTO_SHMEM_FLAG_WRITE};
+    use abanto_ipc_protocol::{
+        AbantoConsoleMailbox, AbantoOsConsoleEntry, AbantoSharedWindow, ABANTO_SHMEM_FLAG_READ,
+        ABANTO_SHMEM_FLAG_WRITE, FLAG_BORROWED,
+    };
     use abanto_kernel_abi::{
-        AbantoArtifact8Kind, AbantoBootMode, AbantoCapRights, AbantoEnvelope8,
-        ABANTO_KERNEL_ABI_MINOR, ENV8_FLAG_HEADLESS_OK, ENV8_FLAG_ISOLATED_PIE,
+        AbantoArtifact8Kind, AbantoBootDescriptor, AbantoBootMode, AbantoCapRights,
+        AbantoEnvelope8, ABANTO_BOOT_MAGIC, ABANTO_KERNEL_ABI_MINOR, ENV8_FLAG_HEADLESS_OK,
+        ENV8_FLAG_ISOLATED_PIE,
     };
     #[cfg(target_arch = "aarch64")]
     use abanto_kernel_abi::ENV8_ARCH_AARCH64;
@@ -137,9 +141,12 @@ mod hw {
     struct ArchHardwareSlots {
         elf_machine: u16,
         arch_mask: u16,
+        arch_id: u16,
         root_tag: &'static str,
         kernel_root_phys: u64,
         aos_slot_phys: u64,
+        aos_runtime_base: u64,
+        aos_runtime_end: u64,
         aui_slot_phys: u64,
         aep_slot_phys: u64,
         root_os_phys: u64,
@@ -153,9 +160,12 @@ mod hw {
     const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
         elf_machine: 0x003E,
         arch_mask: ENV8_ARCH_X86_64,
+        arch_id: 1,
         root_tag: "CR3",
         kernel_root_phys: 0x0010_2000,
         aos_slot_phys: 0x0200_0000,
+        aos_runtime_base: 0x0220_0000,
+        aos_runtime_end: 0x0240_0000,
         aui_slot_phys: 0x0240_0000,
         aep_slot_phys: 0x0280_0000,
         root_os_phys: 0x0060_0000,
@@ -169,9 +179,12 @@ mod hw {
     const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
         elf_machine: 0x00B7,
         arch_mask: ENV8_ARCH_AARCH64,
+        arch_id: 2,
         root_tag: "TTBR0",
         kernel_root_phys: 0x4008_1000,
         aos_slot_phys: 0x4200_0000,
+        aos_runtime_base: 0x4220_0000,
+        aos_runtime_end: 0x4240_0000,
         aui_slot_phys: 0x4240_0000,
         aep_slot_phys: 0x4280_0000,
         root_os_phys: 0x4060_0000,
@@ -185,9 +198,12 @@ mod hw {
     const HW_SLOTS: ArchHardwareSlots = ArchHardwareSlots {
         elf_machine: 0x00F3,
         arch_mask: ENV8_ARCH_RISCV64,
+        arch_id: 3,
         root_tag: "satp",
         kernel_root_phys: 0x8020_1000,
         aos_slot_phys: 0x8200_0000,
+        aos_runtime_base: 0x8220_0000,
+        aos_runtime_end: 0x8240_0000,
         aui_slot_phys: 0x8240_0000,
         aep_slot_phys: 0x8280_0000,
         root_os_phys: 0x8060_0000,
@@ -201,11 +217,32 @@ mod hw {
     // SAFETY: Early bare-metal bring-up executes strictly single-core prior to SMP secondary wakeup.
     unsafe impl Sync for StaticRuntimeCell {}
 
+    struct StaticMailboxCell(core::cell::UnsafeCell<AbantoConsoleMailbox>);
+    // SAFETY: Single-core console pump holds exclusive access to the static zero-copy mailbox.
+    unsafe impl Sync for StaticMailboxCell {}
+
     static RT_PHASE_A: StaticRuntimeCell = StaticRuntimeCell(core::cell::UnsafeCell::new(
         IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys),
     ));
     static RT_PHASE_B: StaticRuntimeCell = StaticRuntimeCell(core::cell::UnsafeCell::new(
         IsolationRuntime::new(ACTIVE_ARCH.arch_id, PageGranule::K4, HW_SLOTS.kernel_root_phys),
+    ));
+    static CONSOLE_MAILBOX: StaticMailboxCell = StaticMailboxCell(core::cell::UnsafeCell::new(
+        AbantoConsoleMailbox::new(
+            HW_SLOTS.arch_id,
+            HW_SLOTS.kernel_root_phys,
+            0,
+            0,
+            0,
+            1,
+            AbantoSharedWindow {
+                region_handle: 1,
+                byte_len: 4096,
+                offset: 0,
+                access_flags: ABANTO_SHMEM_FLAG_READ | ABANTO_SHMEM_FLAG_WRITE | FLAG_BORROWED,
+                reserved: 0,
+            },
+        ),
     ));
 
     #[cfg(target_arch = "x86_64")]
@@ -238,6 +275,183 @@ mod hw {
     }
 
     #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn port_out_u32(port: u16, val: u32) {
+        // SAFETY: Ring-0 PCI configuration address latch write (0xCF8).
+        unsafe {
+            asm!("out dx, eax", in("dx") port, in("eax") val, options(nomem, nostack, preserves_flags));
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn port_in_u32(port: u16) -> u32 {
+        let val: u32;
+        // SAFETY: Ring-0 PCI configuration data read (0xCFC).
+        unsafe {
+            asm!("in eax, dx", in("dx") port, out("eax") val, options(nomem, nostack, preserves_flags));
+        }
+        val
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn pci_cfg_read_u32(bus: u8, dev: u8, func: u8, reg: u8) -> u32 {
+        let addr = 0x8000_0000u32
+            | ((bus as u32) << 16)
+            | ((dev as u32) << 11)
+            | ((func as u32) << 8)
+            | ((reg as u32) & 0xFC);
+        port_out_u32(0xCF8, addr);
+        port_in_u32(0xCFC)
+    }
+
+    #[cfg(target_arch = "riscv64")]
+    fn pci_cfg_read_u32(bus: u8, dev: u8, func: u8, reg: u8) -> u32 {
+        // QEMU virt PCIe ECAM aperture (identity-mapped inside 0x0000_0000..0x4000_0000).
+        let addr = 0x3000_0000usize
+            + ((bus as usize) << 20)
+            + ((dev as usize) << 15)
+            + ((func as usize) << 12)
+            + ((reg as usize) & 0xFFC);
+        // SAFETY: Identity-mapped QEMU virt PCIe ECAM region.
+        unsafe { core::ptr::read_volatile(addr as *const u32) }
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+    fn classify_pci_tag(class_code: u8, subclass: u8, prog_if: u8) -> &'static str {
+        match (class_code, subclass, prog_if) {
+            (0x01, 0x08, _) => "nvme",
+            (0x01, 0x06, _) => "sata",
+            (0x02, _, _) => "net",
+            (0x03, _, _) => "gpu",
+            (0x04, 0x03, _) => "audio",
+            (0x0C, 0x03, 0x30) => "xhci",
+            (0x0C, 0x03, _) => "usb",
+            _ => "pci",
+        }
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+    fn uart_write_hex_byte(b: u8) {
+        const HEX: &[u8; 16] = b"0123456789ABCDEF";
+        uart_write_byte(HEX[(b >> 4) as usize]);
+        uart_write_byte(HEX[(b & 0xF) as usize]);
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+    fn uart_write_hex_u16(v: u16) {
+        uart_write_hex_byte((v >> 8) as u8);
+        uart_write_hex_byte((v & 0xFF) as u8);
+    }
+
+    fn scan_platform_devices(primary_arg: u64) {
+        #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+        {
+            let _ = primary_arg;
+            let mut found = 0u64;
+            let mut dev = 0u8;
+            while dev < 32 {
+                let id0 = pci_cfg_read_u32(0, dev, 0, 0x00);
+                let vendor0 = (id0 & 0xFFFF) as u16;
+                if vendor0 != 0xFFFF && vendor0 != 0x0000 {
+                    let hdr = ((pci_cfg_read_u32(0, dev, 0, 0x0C) >> 16) & 0xFF) as u8;
+                    let max_func = if (hdr & 0x80) != 0 { 8u8 } else { 1u8 };
+                    let mut func = 0u8;
+                    while func < max_func {
+                        let id = pci_cfg_read_u32(0, dev, func, 0x00);
+                        let vendor = (id & 0xFFFF) as u16;
+                        if vendor != 0xFFFF && vendor != 0x0000 {
+                            let device = ((id >> 16) & 0xFFFF) as u16;
+                            let class_reg = pci_cfg_read_u32(0, dev, func, 0x08);
+                            let class_code = ((class_reg >> 24) & 0xFF) as u8;
+                            let subclass = ((class_reg >> 16) & 0xFF) as u8;
+                            let prog_if = ((class_reg >> 8) & 0xFF) as u8;
+                            uart_write_str("[ABANTO-PCI] dev=00:");
+                            uart_write_hex_byte(dev);
+                            uart_write_byte(b'.');
+                            uart_write_u64_dec(func as u64);
+                            uart_write_str(" id=");
+                            uart_write_hex_u16(vendor);
+                            uart_write_byte(b':');
+                            uart_write_hex_u16(device);
+                            uart_write_str(" class=");
+                            uart_write_hex_byte(class_code);
+                            uart_write_byte(b':');
+                            uart_write_hex_byte(subclass);
+                            uart_write_str(" tag=");
+                            uart_write_str(classify_pci_tag(class_code, subclass, prog_if));
+                            uart_write_str("\n");
+                            found += 1;
+                        }
+                        func += 1;
+                    }
+                }
+                dev += 1;
+            }
+            uart_write_str("[ABANTO-PCI] discovered=");
+            uart_write_u64_dec(found);
+            uart_write_str("\n");
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            let mut fdt_ok = false;
+            if (0x4000_0000..0x7F00_0000).contains(&primary_arg) && (primary_arg & 3) == 0 {
+                // SAFETY: Bounded inside identity-mapped QEMU virt Normal RAM range.
+                let magic_be = unsafe { core::ptr::read_volatile(primary_arg as usize as *const u32) };
+                if u32::from_be(magic_be) == 0xD00D_FEED {
+                    fdt_ok = true;
+                }
+            }
+            uart_write_str("[ABANTO-PCI] discovered=0 bus=");
+            if fdt_ok {
+                uart_write_str("fdt-ready\n");
+            } else {
+                uart_write_str("uefi-platform\n");
+            }
+        }
+    }
+
+    fn probe_boot_framebuffer(primary_arg: u64) {
+        let in_ram = {
+            #[cfg(target_arch = "x86_64")]
+            {
+                (0x0000_1000..0x3F00_0000).contains(&primary_arg)
+            }
+            #[cfg(target_arch = "aarch64")]
+            {
+                (0x4000_0000..0x7F00_0000).contains(&primary_arg)
+            }
+            #[cfg(target_arch = "riscv64")]
+            {
+                (0x8000_0000..0xBF00_0000).contains(&primary_arg)
+            }
+        };
+        if in_ram && (primary_arg & 7) == 0 {
+            // SAFETY: Alignment and RAM window verified before probing magic field.
+            let magic = unsafe { core::ptr::read_volatile(primary_arg as usize as *const u64) };
+            if magic == ABANTO_BOOT_MAGIC {
+                // SAFETY: Verified ABANTO_BOOT_MAGIC header at aligned physical address.
+                let desc = unsafe {
+                    core::ptr::read_volatile(primary_arg as usize as *const AbantoBootDescriptor)
+                };
+                if desc.framebuffer_phys != 0 && desc.framebuffer_dims != 0 {
+                    let w = desc.framebuffer_dims >> 32;
+                    let h = desc.framebuffer_dims & 0xFFFF_FFFF;
+                    uart_write_str("[ABANTO-FB] base=");
+                    uart_write_u64_hex(desc.framebuffer_phys);
+                    uart_write_str(" dims=");
+                    uart_write_u64_dec(w);
+                    uart_write_byte(b'x');
+                    uart_write_u64_dec(h);
+                    uart_write_str("\n");
+                    return;
+                }
+            }
+        }
+        uart_write_str("[ABANTO-FB] headless\n");
+    }
+
+    #[cfg(target_arch = "x86_64")]
     fn uart_init() {
         port_out_u8(0x3F8 + 1, 0x00);
         port_out_u8(0x3F8 + 3, 0x80);
@@ -255,6 +469,15 @@ mod hw {
             spins += 1;
         }
         port_out_u8(0x3F8, byte);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn uart_try_read_byte() -> Option<u8> {
+        if (port_in_u8(0x3FD) & 0x01) != 0 {
+            Some(port_in_u8(0x3F8))
+        } else {
+            None
+        }
     }
 
     #[cfg(target_arch = "aarch64")]
@@ -279,6 +502,21 @@ mod hw {
         }
     }
 
+    #[cfg(target_arch = "aarch64")]
+    fn uart_try_read_byte() -> Option<u8> {
+        const PL011_DR: *const u32 = 0x0900_0000usize as *const u32;
+        const PL011_FR: *const u32 = 0x0900_0018usize as *const u32;
+        // SAFETY: Identity-mapped QEMU virt PL011 Flag Register (RXFE = bit 4).
+        let fr = unsafe { core::ptr::read_volatile(PL011_FR) };
+        if (fr & (1 << 4)) == 0 {
+            // SAFETY: RX FIFO non-empty; read oldest byte from PL011 Data Register.
+            let val = unsafe { core::ptr::read_volatile(PL011_DR) };
+            Some((val & 0xFF) as u8)
+        } else {
+            None
+        }
+    }
+
     #[cfg(target_arch = "riscv64")]
     fn uart_init() {}
 
@@ -298,6 +536,20 @@ mod hw {
         // SAFETY: Sv39 identity-mapped QEMU virt NS16550A Transmitter Holding Register.
         unsafe {
             core::ptr::write_volatile(UART_THR, byte);
+        }
+    }
+
+    #[cfg(target_arch = "riscv64")]
+    fn uart_try_read_byte() -> Option<u8> {
+        const UART_RBR: *const u8 = 0x1000_0000usize as *const u8;
+        const UART_LSR: *const u8 = 0x1000_0005usize as *const u8;
+        // SAFETY: Sv39 identity-mapped QEMU virt NS16550A Line Status Register (DR = bit 0).
+        let lsr = unsafe { core::ptr::read_volatile(UART_LSR) };
+        if (lsr & 0x01) != 0 {
+            // SAFETY: RX data ready; read byte from NS16550A Receive Buffer Register.
+            Some(unsafe { core::ptr::read_volatile(UART_RBR) })
+        } else {
+            None
         }
     }
 
@@ -352,6 +604,172 @@ mod hw {
         // SAFETY: Identity-mapped guest RAM slot populated before boot by QEMU `-device loader`.
         let slice = unsafe { core::slice::from_raw_parts(ptr, MAX_LOADED_SLOT_SCAN_BYTES) };
         scan_loaded_elf_envelope(slice, expected_machine, expected_kind)
+    }
+
+    #[inline]
+    fn read_le_u16(buf: &[u8], off: usize) -> Option<u16> {
+        let end = off.checked_add(2)?;
+        if end > buf.len() {
+            return None;
+        }
+        Some(u16::from_le_bytes([buf[off], buf[off + 1]]))
+    }
+
+    #[inline]
+    fn read_le_u32(buf: &[u8], off: usize) -> Option<u32> {
+        let end = off.checked_add(4)?;
+        if end > buf.len() {
+            return None;
+        }
+        Some(u32::from_le_bytes([
+            buf[off],
+            buf[off + 1],
+            buf[off + 2],
+            buf[off + 3],
+        ]))
+    }
+
+    #[inline]
+    fn read_le_u64(buf: &[u8], off: usize) -> Option<u64> {
+        let end = off.checked_add(8)?;
+        if end > buf.len() {
+            return None;
+        }
+        Some(u64::from_le_bytes([
+            buf[off],
+            buf[off + 1],
+            buf[off + 2],
+            buf[off + 3],
+            buf[off + 4],
+            buf[off + 5],
+            buf[off + 6],
+            buf[off + 7],
+        ]))
+    }
+
+    /// Loads `abanto-os.aos` `PT_LOAD` segments into its isolated identity-mapped window
+    /// `[runtime_base, runtime_end)` and locates its exported `ACLI` console poll entry.
+    fn load_ring3_os_console_entry(
+        slot_phys: u64,
+        expected_machine: u16,
+        runtime_base: u64,
+        runtime_end: u64,
+    ) -> Option<AbantoOsConsoleEntry> {
+        let src_ptr = slot_phys as usize as *const u8;
+        // SAFETY: Identity-mapped guest RAM slot populated by QEMU or UEFI loader.
+        let image = unsafe { core::slice::from_raw_parts(src_ptr, MAX_LOADED_SLOT_SCAN_BYTES) };
+        if image.len() < 64
+            || image[0] != 0x7F
+            || image[1] != b'E'
+            || image[2] != b'L'
+            || image[3] != b'F'
+            || image[4] != 2
+            || image[5] != 1
+        {
+            return None;
+        }
+        if read_le_u16(image, 18)? != expected_machine {
+            return None;
+        }
+        let phoff = read_le_u64(image, 32)? as usize;
+        let phentsize = read_le_u16(image, 54)? as usize;
+        let phnum = read_le_u16(image, 56)? as usize;
+        if phentsize < 56 || phnum == 0 || phnum > 32 {
+            return None;
+        }
+
+        let mut exec_start = 0u64;
+        let mut exec_end = 0u64;
+        let mut ro_start = 0u64;
+        let mut ro_end = 0u64;
+
+        let mut idx = 0usize;
+        while idx < phnum {
+            let off = phoff.checked_add(idx.checked_mul(phentsize)?)?;
+            let p_type = read_le_u32(image, off)?;
+            if p_type == 1 {
+                let p_flags = read_le_u32(image, off + 4)?;
+                let p_offset = read_le_u64(image, off + 8)? as usize;
+                let p_paddr = read_le_u64(image, off + 24)?;
+                let p_filesz = read_le_u64(image, off + 32)? as usize;
+                let p_memsz = read_le_u64(image, off + 40)?;
+                let seg_end = p_paddr.checked_add(p_memsz)?;
+                let file_end = p_offset.checked_add(p_filesz)?;
+                if p_paddr < runtime_base || seg_end > runtime_end || file_end > image.len() {
+                    return None;
+                }
+                if (p_filesz as u64) > p_memsz {
+                    return None;
+                }
+
+                // Explicit byte placement loop into the dedicated runtime window (zero library copy call).
+                let dst = p_paddr as usize as *mut u8;
+                let mut bi = 0usize;
+                while bi < p_filesz {
+                    // SAFETY: Bounds checked strictly inside [runtime_base, runtime_end).
+                    unsafe {
+                        core::ptr::write_volatile(dst.add(bi), image[p_offset + bi]);
+                    }
+                    bi += 1;
+                }
+                let mut zi = p_filesz as u64;
+                while zi < p_memsz {
+                    // SAFETY: Zero-fills .bss tail inside [runtime_base, runtime_end).
+                    unsafe {
+                        core::ptr::write_volatile(dst.add(zi as usize), 0);
+                    }
+                    zi += 1;
+                }
+
+                if (p_flags & 1) != 0 {
+                    exec_start = p_paddr;
+                    exec_end = seg_end;
+                } else if (p_flags & 2) == 0 && ro_start == 0 {
+                    ro_start = p_paddr;
+                    ro_end = seg_end;
+                }
+            }
+            idx += 1;
+        }
+
+        if exec_start == 0 || exec_end <= exec_start || ro_start == 0 || ro_end <= ro_start {
+            return None;
+        }
+
+        // Synchronize instruction cache after placing ELF PT_LOAD segments.
+        #[cfg(target_arch = "aarch64")]
+        // SAFETY: Ensures newly placed Ring-3 instructions are coherent before branch.
+        unsafe {
+            asm!("dsb ish", "ic iallu", "dsb ish", "isb", options(nomem, nostack));
+        }
+        #[cfg(target_arch = "riscv64")]
+        // SAFETY: Ensures Sv39 instruction fetch observes newly placed Ring-3 text.
+        unsafe {
+            asm!("fence.i", options(nomem, nostack));
+        }
+
+        let ro_len = (ro_end - ro_start) as usize;
+        // SAFETY: Validated non-zero read-only segment mapped inside identity RAM.
+        let ro_slice = unsafe { core::slice::from_raw_parts(ro_start as usize as *const u8, ro_len) };
+        let mut scan = 0usize;
+        while scan + 16 <= ro_slice.len() {
+            if ro_slice[scan] == b'A'
+                && ro_slice[scan + 1] == b'C'
+                && ro_slice[scan + 2] == b'L'
+                && ro_slice[scan + 3] == b'I'
+            {
+                let ver = read_le_u32(ro_slice, scan + 4)?;
+                let entry_addr = read_le_u64(ro_slice, scan + 8)?;
+                if ver == 1 && entry_addr >= exec_start && entry_addr < exec_end {
+                    // SAFETY: Verified address lies within loaded PF_X segment with matching ABI.
+                    let func: AbantoOsConsoleEntry =
+                        unsafe { core::mem::transmute::<usize, AbantoOsConsoleEntry>(entry_addr as usize) };
+                    return Some(func);
+                }
+            }
+            scan += 8;
+        }
+        None
     }
 
     fn build_128b_image(env_bytes: [u8; 32]) -> [u8; 128] {
@@ -438,6 +856,8 @@ mod hw {
         uart_write_str(" arg1=");
         uart_write_u64_hex(secondary_arg);
         uart_write_str("\n");
+        probe_boot_framebuffer(primary_arg);
+        scan_platform_devices(primary_arg);
 
         let aos = match probe_guest_slot(
             HW_SLOTS.aos_slot_phys,
@@ -664,7 +1084,37 @@ mod hw {
         uart_write_str("\n");
         uart_write_str("[ABANTO-QEMU-PASS]\n");
 
-        arch_power_off();
+        // Hand off live serial UART I/O to Ring-3 `abanto-os.aos` over the zero-copy
+        // lock-free SPSC `AbantoConsoleMailbox` (no CLI logic or halt in Ring-0).
+        // SAFETY: Single-core console loop owns exclusive access to `CONSOLE_MAILBOX`.
+        let mb = unsafe { &mut *CONSOLE_MAILBOX.0.get() };
+        mb.aos_asid = os_dom.asid;
+        mb.aui_asid = gui_dom.asid;
+        mb.aep_asid = app_dom.asid;
+
+        if let Some(os_console_entry) = load_ring3_os_console_entry(
+            HW_SLOTS.aos_slot_phys,
+            HW_SLOTS.elf_machine,
+            HW_SLOTS.aos_runtime_base,
+            HW_SLOTS.aos_runtime_end,
+        ) {
+            let mb_ptr: *mut AbantoConsoleMailbox = mb;
+            loop {
+                while let Some(rx_byte) = uart_try_read_byte() {
+                    let _ = mb.input_ring.try_push_byte(rx_byte);
+                }
+                let _ = os_console_entry(mb_ptr);
+                while let Some(tx_byte) = mb.tx_ring.try_pop_byte() {
+                    uart_write_byte(tx_byte);
+                }
+                core::hint::spin_loop();
+            }
+        }
+
+        uart_write_str("[ABANTO-KERNEL] os console entry unavailable; idling\n");
+        loop {
+            core::hint::spin_loop();
+        }
     }
 }
 

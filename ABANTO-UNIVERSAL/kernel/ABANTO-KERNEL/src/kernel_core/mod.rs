@@ -8,6 +8,7 @@
 //! remains unshadowed throughout `abanto-kernel`.
 
 pub mod abanto_bin;
+pub mod abanto_bridge;
 pub mod afs24;
 pub mod allocator;
 pub mod artifact;
